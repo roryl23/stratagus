@@ -482,6 +482,7 @@ void InitAiModule()
 */
 void CleanAi()
 {
+	AiResetExecutionDiagnostics();
 	for (int p = 0; p < PlayerMax; ++p) {
 		Players[p].Ai = nullptr;
 	}

@@ -41,11 +41,11 @@
 #include "settings.h"
 
 #ifndef __UNITTYPE_H__
-#include "unittype.h"
+# include "unittype.h"
 #endif
 
 #ifndef __PLAYER_H__
-#include "player.h"
+# include "player.h"
 #endif
 
 #include "vec2i.h"
@@ -86,32 +86,35 @@ using COrderPtr = COrder *;
 ** s... ...I .... .... iiii i... .... ....
 ** s... .... .... c... .... .... .... ....
 */
-#define PRIORITY_FACTOR   0x00080000   /// p
-#define HEALTH_FACTOR     0x00000001   /// h (0..100)%
-#define DISTANCE_FACTOR   0x00010000   /// d (0..1023)
-#define INRANGE_FACTOR    0x00008000   /// i (0..31)
-#define INRANGE_BONUS     0x01000000   /// I
-#define CANATTACK_BONUS   0x00080000   /// c
-#define AIPRIORITY_BONUS  0x04000000   /// P (0..31)
+#define PRIORITY_FACTOR 0x00080000 /// p
+#define HEALTH_FACTOR 0x00000001 /// h (0..100)%
+#define DISTANCE_FACTOR 0x00010000 /// d (0..1023)
+#define INRANGE_FACTOR 0x00008000 /// i (0..31)
+#define INRANGE_BONUS 0x01000000 /// I
+#define CANATTACK_BONUS 0x00080000 /// c
+#define AIPRIORITY_BONUS 0x04000000 /// P (0..31)
 
 /*
 ** Same for alternate (simplified) implementation of the small (unit) AI.
 ** sAT0 0000  0ppp pppp  pddd dddd  dhhh hhhh
 */
 #define AT_ATTACKED_BY_FACTOR 0x40000000 /// A (attacker is under attack by target)
-#define AT_THREAT_FACTOR      0x20000000 /// T
-#define AT_PRIORITY_OFFSET    15         /// p (0..255)
-#define AT_DISTANCE_OFFSET    7          /// d (0..255)
-#define AT_PRIORITY_MASK_HI   0xFFFF8000 /// Mask for checking only priority (without distance part)
+#define AT_THREAT_FACTOR 0x20000000 /// T
+#define AT_PRIORITY_OFFSET 15 /// p (0..255)
+#define AT_DISTANCE_OFFSET 7 /// d (0..255)
+#define AT_PRIORITY_MASK_HI 0xFFFF8000 /// Mask for checking only priority (without distance part)
 
-#define AT_FARAWAY_REDUCE_OFFSET 14      /// Priority reduce offset for far away targets (AT_THREAT_FACTOR must be preserved if present)
+#define AT_FARAWAY_REDUCE_OFFSET \
+	14 /// Priority reduce offset for far away targets (AT_THREAT_FACTOR must be preserved if present)
 
 /// Called whenever the selected unit was updated
 extern void SelectedUnitChanged();
 
 /// Returns the map distance between to unittype as locations
-extern int MapDistanceBetweenTypes(const CUnitType &src, const Vec2i &pos1,
-								   const CUnitType &dst, const Vec2i &pos2);
+extern int MapDistanceBetweenTypes(const CUnitType &src,
+                                   const Vec2i &pos1,
+                                   const CUnitType &dst,
+                                   const Vec2i &pos2);
 
 /**
 **  Unit/Missile headings.
@@ -121,19 +124,20 @@ extern int MapDistanceBetweenTypes(const CUnitType &src, const Vec2i &pos1,
 **  SW              SE
 **          S
 */
-enum _directions_ {
-	LookingN  = 0 * 32,      /// Unit looking north
-	LookingNE = 1 * 32,      /// Unit looking north east
-	LookingE  = 2 * 32,      /// Unit looking east
-	LookingSE = 3 * 32,      /// Unit looking south east
-	LookingS  = 4 * 32,      /// Unit looking south
-	LookingSW = 5 * 32,      /// Unit looking south west
-	LookingW  = 6 * 32,      /// Unit looking west
-	LookingNW = 7 * 32       /// Unit looking north west
+enum _directions_
+{
+	LookingN = 0 * 32, /// Unit looking north
+	LookingNE = 1 * 32, /// Unit looking north east
+	LookingE = 2 * 32, /// Unit looking east
+	LookingSE = 3 * 32, /// Unit looking south east
+	LookingS = 4 * 32, /// Unit looking south
+	LookingSW = 5 * 32, /// Unit looking south west
+	LookingW = 6 * 32, /// Unit looking west
+	LookingNW = 7 * 32 /// Unit looking north west
 };
 
-#define NextDirection 32        /// Next direction N->NE->E...
-#define UnitNotSeen 0x7fffffff  /// Unit not seen, used by CUnit::SeenFrame
+#define NextDirection 32 /// Next direction N->NE->E...
+#define UnitNotSeen 0x7fffffff /// Unit not seen, used by CUnit::SeenFrame
 
 /// The big unit structure
 class CUnit
@@ -145,6 +149,15 @@ public:
 	void Init();
 
 	COrder *CurrentOrder() const { return Orders[0].get(); }
+	/// The replacement of a finished current order is observable before the next game tick.
+	COrder *CurrentPendingOrder() const
+	{
+		if (Orders.empty()) {
+			return nullptr;
+		}
+		return Orders[0]->Finished ? (Orders.size() > 1 ? Orders[1].get() : nullptr)
+		                           : CurrentOrder();
+	}
 
 	UnitAction CurrentAction() const;
 
@@ -190,7 +203,7 @@ public:
 	bool IsAggressive() const
 	{
 		return (Type->BoolFlag[CANATTACK_INDEX].value && !Type->BoolFlag[COWARD_INDEX].value
-				&& Variable[INVISIBLE_INDEX].Value == 0);
+		        && Variable[INVISIBLE_INDEX].Value == 0);
 	}
 
 	/// Returns true, if unit is directly seen by an allied unit.
@@ -199,7 +212,7 @@ public:
 	bool IsInvisible(const CPlayer &player) const
 	{
 		return (&player != Player && Variable[INVISIBLE_INDEX].Value > 0
-				&& !Player->HasSharedVisionWith(player));
+		        && !Player->HasSharedVisionWith(player));
 	}
 
 	/**
@@ -235,13 +248,13 @@ public:
 		if (this->Type->BoolFlag[REVEALER_INDEX].value) {
 			return false;
 		}
-		if ((player.Type == PlayerTypes::PlayerComputer && !this->Type->BoolFlag[PERMANENTCLOAK_INDEX].value)
-			|| IsVisible(player) || IsVisibleOnRadar(player)) {
+		if ((player.Type == PlayerTypes::PlayerComputer
+		     && !this->Type->BoolFlag[PERMANENTCLOAK_INDEX].value)
+		    || IsVisible(player) || IsVisibleOnRadar(player)) {
 			return IsAliveOnMap();
 		} else {
 			return Type->BoolFlag[VISIBLEUNDERFOG_INDEX].value
-				   && (Seen.ByPlayer & (1 << player.Index))
-				   && !(Seen.Destroyed & (1 << player.Index));
+			    && (Seen.ByPlayer & (1 << player.Index)) && !(Seen.Destroyed & (1 << player.Index));
 		}
 	}
 
@@ -309,125 +322,134 @@ public:
 	class CUnitManagerData
 	{
 		friend class CUnitManager;
+
 	public:
 		CUnitManagerData() = default;
 
 		int GetUnitId() const { return slot; }
+
 	private:
-		int slot = -1;     /// index in UnitManager::unitSlots
+		int slot = -1; /// index in UnitManager::unitSlots
 		int unitSlot = -1; /// index in UnitManager::units
 	};
+
 public:
 	// @note int is faster than shorts
-	unsigned int     Refs = 0;         /// Reference counter
-	unsigned int     ReleaseCycle = 0; /// When this unit could be recycled
+	unsigned int Refs = 0; /// Reference counter
+	unsigned int ReleaseCycle = 0; /// When this unit could be recycled
 	CUnitManagerData UnitManagerData;
-	size_t PlayerSlot = 0;  /// index in Player->Units
+	size_t PlayerSlot = 0; /// index in Player->Units
 
 	std::vector<CUnit *> InsideUnits; /// Units inside.
-	CUnit *Container = nullptr;     /// Pointer to the unit containing it (or 0)
-	int    BoardCount = 0;    /// Number of units transported inside.
+	CUnit *Container = nullptr; /// Pointer to the unit containing it (or 0)
+	int BoardCount = 0; /// Number of units transported inside.
 
-	struct {
+	struct
+	{
 		std::vector<CUnit *> AssignedWorkers; /// assigned workers to this resource.
 		int Active = 0; /// how many units are harvesting from the resource.
 	} Resource; /// Resource still
 
 	Vec2i tilePos{-1, -1}; /// Map position
 
-	unsigned int Offset = -1;/// Map position as flat index offset (x + y * w)
+	unsigned int Offset = -1; /// Map position as flat index offset (x + y * w)
 
 	const CUnitType *Type = nullptr; /// Pointer to unit-type (peon,...)
-	CPlayer    *Player = nullptr; /// Owner of this unit
-	CUnitStats *Stats = nullptr;  /// Current unit stats
-	int CurrentSightRange = 0;    /// Unit's Current Sight Range
+	CPlayer *Player = nullptr; /// Owner of this unit
+	CUnitStats *Stats = nullptr; /// Current unit stats
+	int CurrentSightRange = 0; /// Unit's Current Sight Range
 
 	// Pathfinding stuff:
 	std::unique_ptr<PathFinderData> pathFinderData;
 
 	// DISPLAY:
-	int Frame = 0;             /// Image frame: <0 is mirrored
-	int Colors = -1;       /// custom colors
+	int Frame = 0; /// Image frame: <0 is mirrored
+	int Colors = -1; /// custom colors
 	bool IndividualUpgrades[UpgradeMax]{}; /// individual upgrades which the unit has
 
-	signed char IX = 0;         /// X image displacement to map position
-	signed char IY = 0;         /// Y image displacement to map position
+	signed char IX = 0; /// X image displacement to map position
+	signed char IY = 0; /// Y image displacement to map position
 	unsigned char Direction = 0; //: 8; /// angle (0-255) unit looking
 	unsigned char CurrentResource = 0;
-	int ResourcesHeld = 0;      /// Resources Held by a unit
+	int ResourcesHeld = 0; /// Resources Held by a unit
 
 	unsigned char DamagedType = 0; /// Index of damage type of unit which damaged this unit
-	unsigned long Attacked = 0;    /// gamecycle unit was last attacked
-	unsigned long Summoned = 0;    /// GameCycle unit was summoned using spells
-	unsigned Blink : 3;          /// Let selection rectangle blink
-	unsigned Moving : 2;         /// The unit is moving
-	unsigned ReCast : 1;         /// Recast again next cycle
-	unsigned AutoRepair : 1;     /// True if unit tries to repair on still action.
+	unsigned long Attacked = 0; /// gamecycle unit was last attacked
+	unsigned long Summoned = 0; /// GameCycle unit was summoned using spells
+	unsigned Blink : 3; /// Let selection rectangle blink
+	unsigned Moving : 2; /// The unit is moving
+	unsigned ReCast : 1; /// Recast again next cycle
+	unsigned AutoRepair : 1; /// True if unit tries to repair on still action.
 
-	unsigned Burning : 1;        /// unit is burning
-	unsigned Destroyed : 1;      /// unit is destroyed pending reference
-	unsigned Released : 1;       /// unit is released
-	unsigned Removed : 1;        /// unit is removed (not on map)
-	unsigned Selected : 1;       /// unit is selected
+	unsigned Burning : 1; /// unit is burning
+	unsigned Destroyed : 1; /// unit is destroyed pending reference
+	unsigned Released : 1; /// unit is released
+	unsigned Removed : 1; /// unit is removed (not on map)
+	unsigned Selected : 1; /// unit is selected
 
-	unsigned Constructed : 1;    /// Unit is in construction
-	unsigned Active : 1;         /// Unit is active for AI
-	unsigned Boarded : 1;        /// Unit is on board a transporter.
-	unsigned CacheLock : 1;      /// Unit is on lock by unitcache operations.
+	unsigned Constructed : 1; /// Unit is in construction
+	unsigned Active : 1; /// Unit is active for AI
+	unsigned Boarded : 1; /// Unit is on board a transporter.
+	unsigned CacheLock : 1; /// Unit is on lock by unitcache operations.
 
-	unsigned Waiting : 1;        /// Unit is waiting and playing its still animation
-	unsigned MineLow : 1;        /// This mine got a notification about its resources being low
+	unsigned Waiting : 1; /// Unit is waiting and playing its still animation
+	unsigned MineLow : 1; /// This mine got a notification about its resources being low
 
-	unsigned ZDisplaced : 1;     /// The IY displacement of this unit is simulating a "height" displacement (for flyers). This is useful to draw shadows appropriately
+	unsigned ZDisplaced
+		: 1; /// The IY displacement of this unit is simulating a "height" displacement (for flyers). This is useful to draw shadows appropriately
 
-	unsigned JustMoved : 3;      /// The unit last moved of its own accord this amount of cycles of standing still ago
+	unsigned JustMoved
+		: 3; /// The unit last moved of its own accord this amount of cycles of standing still ago
 
-	unsigned TeamSelected = 0;  /// unit is selected by a team member.
-	CPlayer *RescuedFrom = nullptr;        /// The original owner of a rescued unit.
+	unsigned TeamSelected = 0; /// unit is selected by a team member.
+	CPlayer *RescuedFrom = nullptr; /// The original owner of a rescued unit.
 	/// nullptr if the unit was not rescued.
 	/* Seen stuff. */
 	int VisCount[PlayerMax]{}; /// Unit visibility counts
-	struct _seen_stuff_ {
+	struct _seen_stuff_
+	{
 		_seen_stuff_() = default;
-		std::size_t CFrame = -1;            /// Seen construction frame
-		int         Frame = 0;              /// last seen frame/stage of buildings
-		const CUnitType *Type = nullptr;    /// Pointer to last seen unit-type
-		Vec2i tilePos{-1, -1};              /// Last unit->tilePos Seen
-		signed char IX = 0;                 /// Seen X image displacement to map position
-		signed char IY = 0;                 /// seen Y image displacement to map position
-		unsigned    Constructed : 1;        /// Unit seen construction
-		unsigned    State : 3;              /// Unit seen build/upgrade state
-		unsigned    Destroyed : PlayerMax;  /// Unit seen destroyed or not
-		unsigned    ByPlayer : PlayerMax;   /// Track unit seen by player
+		std::size_t CFrame = -1; /// Seen construction frame
+		int Frame = 0; /// last seen frame/stage of buildings
+		const CUnitType *Type = nullptr; /// Pointer to last seen unit-type
+		Vec2i tilePos{-1, -1}; /// Last unit->tilePos Seen
+		signed char IX = 0; /// Seen X image displacement to map position
+		signed char IY = 0; /// seen Y image displacement to map position
+		unsigned Constructed : 1; /// Unit seen construction
+		unsigned State : 3; /// Unit seen build/upgrade state
+		unsigned Destroyed : PlayerMax; /// Unit seen destroyed or not
+		unsigned ByPlayer : PlayerMax; /// Track unit seen by player
 	} Seen;
 
 	std::vector<CVariable> Variable; /// array of User Defined variables.
 
-	unsigned long TTL = 0;  /// time to live
+	unsigned long TTL = 0; /// time to live
 
-	unsigned int GroupId = 0;       /// unit belongs to this group id
-	unsigned int LastGroup = 0;     /// unit belongs to this last group
+	unsigned int GroupId = 0; /// unit belongs to this group id
+	unsigned int LastGroup = 0; /// unit belongs to this last group
 
-	unsigned int Wait = 0;          /// action counter
-	int Threshold = 0;              /// The counter while ai unit couldn't change target.
-	int UnderAttack = 0;            /// The counter while small ai can ignore non aggressive targets if searching attacker.
+	unsigned int Wait = 0; /// action counter
+	int Threshold = 0; /// The counter while ai unit couldn't change target.
+	int UnderAttack =
+		0; /// The counter while small ai can ignore non aggressive targets if searching attacker.
 
-	struct _unit_anim_ {
-		const std::vector<std::unique_ptr<CAnimation>>* CurrAnim = nullptr;  /// CurrAnim
+	struct _unit_anim_
+	{
+		const std::vector<std::unique_ptr<CAnimation>> *CurrAnim = nullptr; /// CurrAnim
 		std::size_t Anim = 0; /// Anim
-		short Wait = 0;                  /// Wait time
-		signed char Rotate = 0;          /// Rotation target and direction
-		bool Unbreakable = false;        /// Unbreakable
+		short Wait = 0; /// Wait time
+		signed char Rotate = 0; /// Rotation target and direction
+		bool Unbreakable = false; /// Unbreakable
 	} Anim, WaitBackup;
 
-
 	std::vector<std::unique_ptr<COrder>> Orders; /// orders to process
-	std::unique_ptr<COrder> SavedOrder;    /// order to continue after current
-	std::unique_ptr<COrder> NewOrder;      /// order for new trained units
+	std::unique_ptr<COrder> SavedOrder; /// order to continue after current
+	std::unique_ptr<COrder> NewOrder; /// order for new trained units
 	std::unique_ptr<COrder> CriticalOrder; /// order to do as possible in breakable animation.
 
-	std::vector<bool> AutoCastSpell;      /// spells to auto cast
-	std::vector<int> SpellCoolDownTimers; /// how much time unit need to wait before spell will be ready
+	std::vector<bool> AutoCastSpell; /// spells to auto cast
+	std::vector<int>
+		SpellCoolDownTimers; /// how much time unit need to wait before spell will be ready
 
 	CUnit *Goal = nullptr; /// Generic/Teleporter goal pointer
 };
@@ -445,29 +467,33 @@ class CPreference
 public:
 	CPreference() = default;
 
-	bool ShowSightRange = false;       /// Show sight range.
-	bool ShowReactionRange = false;    /// Show reaction range.
-	bool ShowAttackRange = false;      /// Show attack range.
-	bool ShowMessages = true;          /// Show messages.
-	bool ShowNoSelectionStats = true;  /// Show stats when no selection is active
-	bool BigScreen = false;            /// If true, shows the big screen(without panels)
-	bool PauseOnLeave = true;          /// If true, game pauses when cursor is gone
-	bool GrayscaleIcons = false;       /// Use grayscaled icons for unavailable units, upgrades, etc
-	bool IconsShift = false;           /// Shift icons slightly when you press on them
-	bool StereoSound = true;           /// Enables/disables stereo sound effects
-	bool MineNotifications = false;    /// Show mine is running low/depleted messages
-	bool DeselectInMine = false;       /// Deselect peasants in mines
+	bool ShowSightRange = false; /// Show sight range.
+	bool ShowReactionRange = false; /// Show reaction range.
+	bool ShowAttackRange = false; /// Show attack range.
+	bool ShowMessages = true; /// Show messages.
+	bool ShowNoSelectionStats = true; /// Show stats when no selection is active
+	bool BigScreen = false; /// If true, shows the big screen(without panels)
+	bool PauseOnLeave = true; /// If true, game pauses when cursor is gone
+	bool GrayscaleIcons = false; /// Use grayscaled icons for unavailable units, upgrades, etc
+	bool IconsShift = false; /// Shift icons slightly when you press on them
+	bool StereoSound = true; /// Enables/disables stereo sound effects
+	bool MineNotifications = false; /// Show mine is running low/depleted messages
+	bool DeselectInMine = false; /// Deselect peasants in mines
 	bool NoStatusLineTooltips = false; /// Don't show messages on status line
-	bool HardwareCursor = false;       /// If true, uses the hardware to draw the cursor. Shaders do no longer apply to the cursor, but this way it's decoupled from the game refresh rate
-	bool SelectionRectangleIndicatesDamage = false; /// If true, the selection rectangle interpolates color to indicate damage
+	bool HardwareCursor =
+		false; /// If true, uses the hardware to draw the cursor. Shaders do no longer apply to the cursor, but this way it's decoupled from the game refresh rate
+	bool SelectionRectangleIndicatesDamage =
+		false; /// If true, the selection rectangle interpolates color to indicate damage
 	bool FormationMovement = true; /// If true, player controlled units stay in formation
 
-	int FrameSkip = 0;          /// Mask used to skip rendering frames (useful for slow renderers that keep up with the game logic, but not the rendering to screen like e.g. original Raspberry Pi)
+	int FrameSkip =
+		0; /// Mask used to skip rendering frames (useful for slow renderers that keep up with the game logic, but not the rendering to screen like e.g. original Raspberry Pi)
 
-	int ShowOrders = 0;         /// How many second show orders of unit on map.
-	int ShowNameDelay = 0;      /// How many cycles need to wait until unit's name popup will appear.
-	int ShowNameTime = 0;       /// How many cycles need to show unit's name popup.
-	int AutosaveMinutes = 5;    /// Autosave the game every X minutes; autosave is disabled if the value is 0
+	int ShowOrders = 0; /// How many second show orders of unit on map.
+	int ShowNameDelay = 0; /// How many cycles need to wait until unit's name popup will appear.
+	int ShowNameTime = 0; /// How many cycles need to show unit's name popup.
+	int AutosaveMinutes =
+		5; /// Autosave the game every X minutes; autosave is disabled if the value is 0
 	std::shared_ptr<CGraphic> IconFrameG;
 	std::shared_ptr<CGraphic> PressedIconFrameG;
 
@@ -476,12 +502,14 @@ public:
 	// relevant for network sync and replays, so the actually relevant storage
 	// is in GameSettings, and we just have properties for the lua code here and
 	// to initialize GameSettings to the user preferred defaults
-	void InitializeSettingsFromPreferences(Settings &s) {
+	void InitializeSettingsFromPreferences(Settings &s)
+	{
 		s.AiExplores = AiExplores;
 		s.SimplifiedAutoTargeting = SimplifiedAutoTargeting;
 		s.AiChecksDependencies = AiChecksDependencies;
 		s.AllyDepositsAllowed = AllyDepositsAllowed;
 	}
+
 private:
 	bool AiExplores = true;
 	bool SimplifiedAutoTargeting = false;
@@ -491,22 +519,26 @@ private:
 #if USING_TOLUAPP
 public:
 	bool get_AiExplores() const { return AiExplores; }
-	void set_AiExplores(bool v) {
+	void set_AiExplores(bool v)
+	{
 		AiExplores = v;
 		GameSettings.AiExplores = v;
 	}
 	bool get_SimplifiedAutoTargeting() const { return SimplifiedAutoTargeting; }
-	void set_SimplifiedAutoTargeting(bool v) {
+	void set_SimplifiedAutoTargeting(bool v)
+	{
 		SimplifiedAutoTargeting = v;
 		GameSettings.SimplifiedAutoTargeting = v;
 	}
 	bool get_AiChecksDependencies() const { return AiChecksDependencies; }
-	void set_AiChecksDependencies(bool v) {
+	void set_AiChecksDependencies(bool v)
+	{
 		AiChecksDependencies = v;
 		GameSettings.AiChecksDependencies = v;
 	}
 	bool get_AllyDepositsAllowed() const { return AllyDepositsAllowed; }
-	void set_AllyDepositsAllowed(bool v) {
+	void set_AllyDepositsAllowed(bool v)
+	{
 		AllyDepositsAllowed = v;
 		GameSettings.AllyDepositsAllowed = v;
 	}
@@ -521,18 +553,19 @@ extern CPreference Preference;
 
 // in unit_draw.c
 /// @todo could be moved into the user interface ?
-extern unsigned long ShowOrdersCount;   /// Show orders for some time
-extern unsigned long ShowNameDelay;     /// Delay to show unit's name
-extern unsigned long ShowNameTime;      /// Show unit's name for some time
-extern bool EnableTrainingQueue;               /// Config: training queues enabled
-extern bool EnableBuildingCapture;             /// Config: building capture enabled
-extern bool RevealAttacker;                    /// Config: reveal attacker enabled
-extern int ResourcesMultiBuildersMultiplier;   /// Config: spend resources for building with multiple workers
+extern unsigned long ShowOrdersCount; /// Show orders for some time
+extern unsigned long ShowNameDelay; /// Delay to show unit's name
+extern unsigned long ShowNameTime; /// Show unit's name for some time
+extern bool EnableTrainingQueue; /// Config: training queues enabled
+extern bool EnableBuildingCapture; /// Config: building capture enabled
+extern bool RevealAttacker; /// Config: reveal attacker enabled
+extern int
+	ResourcesMultiBuildersMultiplier; /// Config: spend resources for building with multiple workers
 extern const CViewport *CurrentViewport; /// CurrentViewport
 extern void DrawUnitSelection(const CViewport &vp, const CUnit &unit);
 extern void (*DrawSelection)(IntColor, int, int, int, int);
 
-extern unsigned int MaxSelectable;    /// How many units could be selected
+extern unsigned int MaxSelectable; /// How many units could be selected
 extern std::vector<CUnit *> Selected; /// currently selected units
 
 /*----------------------------------------------------------------------------
@@ -586,7 +619,6 @@ extern void UnitUpdateHeading(CUnit &unit);
 /// Heading and frame from delta direction
 extern void UnitHeadingFromDeltaXY(CUnit &unit, const Vec2i &delta);
 
-
 /// @todo more docu
 extern void DropOutOnSide(CUnit &unit, int heading, const CUnit *container);
 /// @todo more docu
@@ -626,10 +658,19 @@ extern bool InAttackRange(const CUnit &unit, const CUnit &target);
 /// Is tile within attack range of this unit?
 extern bool InAttackRange(const CUnit &unit, const Vec2i &tilePos);
 /// Return randomly selected position in direction (to/from) dirUnit from srcPos
-extern Vec2i GetRndPosInDirection(const Vec2i &srcPos, const CUnit &dirUnit, const bool dirFrom, const int minRange, const int devRadius, const int rangeDev = 3);
+extern Vec2i GetRndPosInDirection(const Vec2i &srcPos,
+                                  const CUnit &dirUnit,
+                                  const bool dirFrom,
+                                  const int minRange,
+                                  const int devRadius,
+                                  const int rangeDev = 3);
 /// Return randomly selected position in direction (to/from) dirPos from srcPos
-extern Vec2i GetRndPosInDirection(const Vec2i &srcPos, const Vec2i &dirPos, const bool dirFrom, const int minRange, const int devRadius, const int rangeDev = 3);
-
+extern Vec2i GetRndPosInDirection(const Vec2i &srcPos,
+                                  const Vec2i &dirPos,
+                                  const bool dirFrom,
+                                  const int minRange,
+                                  const int devRadius,
+                                  const int rangeDev = 3);
 
 /// Hit unit with damage, if destroyed give attacker the points
 extern void HitUnit(CUnit *attacker, CUnit &target, int damage, const Missile *missile = nullptr);
@@ -680,7 +721,8 @@ extern void LoadDecorations();
 extern void CleanDecorations();
 
 /// Draw unit's shadow
-extern void DrawShadow(const CUnitType &type, int frame, const PixelPos &screenPos, char zDisplacement = 0);
+extern void
+DrawShadow(const CUnitType &type, int frame, const PixelPos &screenPos, char zDisplacement = 0);
 /// Collect all units visible on map in viewport
 extern std::vector<CUnit *> FindAndSortUnits(const CViewport &);
 
@@ -741,17 +783,23 @@ extern int AddGroupFromUnitToSelection(CUnit &unit);
 /// Select the units from the same group as the one in parameter
 extern int SelectGroupFromUnit(CUnit &unit);
 /// Select the units in the selection rectangle
-extern int SelectUnitsInRectangle(const PixelPos &corner_topleft, const PixelPos &corner_bottomright);
+extern int SelectUnitsInRectangle(const PixelPos &corner_topleft,
+                                  const PixelPos &corner_bottomright);
 /// Select ground units in the selection rectangle
-extern int SelectGroundUnitsInRectangle(const PixelPos &corner_topleft, const PixelPos &corner_bottomright);
+extern int SelectGroundUnitsInRectangle(const PixelPos &corner_topleft,
+                                        const PixelPos &corner_bottomright);
 /// Select flying units in the selection rectangle
-extern int SelectAirUnitsInRectangle(const PixelPos &corner_topleft, const PixelPos &corner_bottomright);
+extern int SelectAirUnitsInRectangle(const PixelPos &corner_topleft,
+                                     const PixelPos &corner_bottomright);
 /// Add the units in the selection rectangle to the current selection
-extern int AddSelectedUnitsInRectangle(const PixelPos &corner_topleft, const PixelPos &corner_bottomright);
+extern int AddSelectedUnitsInRectangle(const PixelPos &corner_topleft,
+                                       const PixelPos &corner_bottomright);
 /// Add ground units in the selection rectangle to the current selection
-extern int AddSelectedGroundUnitsInRectangle(const PixelPos &corner_topleft, const PixelPos &corner_bottomright);
+extern int AddSelectedGroundUnitsInRectangle(const PixelPos &corner_topleft,
+                                             const PixelPos &corner_bottomright);
 /// Add flying units in the selection rectangle to the current selection
-extern int AddSelectedAirUnitsInRectangle(const PixelPos &corner_topleft, const PixelPos &corner_bottomright);
+extern int AddSelectedAirUnitsInRectangle(const PixelPos &corner_topleft,
+                                          const PixelPos &corner_bottomright);
 
 /// Save current selection state
 extern void SaveSelections(CFile &file);

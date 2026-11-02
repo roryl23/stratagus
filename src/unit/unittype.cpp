@@ -38,6 +38,7 @@
 #include "animation.h"
 #include "animation/animation_exactframe.h"
 #include "animation/animation_frame.h"
+#include "commands.h"
 #include "construct.h"
 #include "iolib.h"
 #include "luacallback.h"
@@ -450,7 +451,7 @@
 --  Variables
 ----------------------------------------------------------------------------*/
 
-static std::vector<CUnitType *> UnitTypes;   /// unit-types definition
+static std::vector<CUnitType *> UnitTypes; /// unit-types definition
 static std::map<std::string, std::unique_ptr<CUnitType>, std::less<>> UnitTypeMap;
 
 const std::vector<CUnitType *> &getUnitTypes()
@@ -463,8 +464,8 @@ const std::vector<CUnitType *> &getUnitTypes()
 **
 **  @todo find a way to make it configurable!
 */
-CUnitType *UnitTypeHumanWall;       /// Human wall
-CUnitType *UnitTypeOrcWall;         /// Orc wall
+CUnitType *UnitTypeHumanWall; /// Human wall
+CUnitType *UnitTypeOrcWall; /// Orc wall
 
 /**
 **  Default incomes for a new player.
@@ -552,8 +553,7 @@ bool CUnitType::CanSelect(EGroupSelectionMode mode) const
 			case EGroupSelectionMode::NonSelectableByRectangleOnly:
 				return !BoolFlag[SELECTABLEBYRECTANGLE_INDEX].value;
 			default:
-			case EGroupSelectionMode::SelectAll:
-				return true;
+			case EGroupSelectionMode::SelectAll: return true;
 		}
 	}
 	return false;
@@ -572,20 +572,18 @@ void UpdateUnitStats(CUnitType &type, int reset)
 	// Non-solid units can always be entered and they don't block anything
 	if (type.BoolFlag[NONSOLID_INDEX].value) {
 		if (type.Building) {
-			if (type.BoolFlag[DECORATION_INDEX].value && type.MapDefaultStat.Variables[HP_INDEX].Max == 0) {
+			if (type.BoolFlag[DECORATION_INDEX].value
+			    && type.MapDefaultStat.Variables[HP_INDEX].Max == 0) {
 				// special case, a decoration with no HP
 				// it cannot be placed *over* walls, rocks, forests, *under* buildings, or where no buildings are allowed
-				type.MovementMask = MapFieldWall | MapFieldRocks | MapFieldForest | MapFieldBuilding | MapFieldNoBuilding;
+				type.MovementMask = MapFieldWall | MapFieldRocks | MapFieldForest | MapFieldBuilding
+				                  | MapFieldNoBuilding;
 				// it does not influence the field (anything can overbuild it later)
 				type.FieldFlags = 0;
 			} else {
-				type.MovementMask = MapFieldLandUnit |
-					MapFieldSeaUnit |
-					MapFieldBuilding |
-					MapFieldCoastAllowed |
-					MapFieldWaterAllowed |
-					MapFieldNoBuilding |
-					MapFieldUnpassable;
+				type.MovementMask = MapFieldLandUnit | MapFieldSeaUnit | MapFieldBuilding
+				                  | MapFieldCoastAllowed | MapFieldWaterAllowed | MapFieldNoBuilding
+				                  | MapFieldUnpassable;
 				type.FieldFlags = MapFieldNoBuilding;
 			}
 		} else {
@@ -598,32 +596,24 @@ void UpdateUnitStats(CUnitType &type, int reset)
 	//  As side effect we calculate the movement flags/mask here.
 	switch (type.MoveType) {
 		case EMovement::Land: // on land
-			type.MovementMask =
-				MapFieldLandUnit |
-				MapFieldSeaUnit |
-				MapFieldBuilding | // already occupied
-				MapFieldCoastAllowed |
-				MapFieldWaterAllowed | // can't move on this
-				MapFieldUnpassable;
+			type.MovementMask = MapFieldLandUnit | MapFieldSeaUnit | MapFieldBuilding
+			                  | // already occupied
+			                    MapFieldCoastAllowed | MapFieldWaterAllowed | // can't move on this
+			                    MapFieldUnpassable;
 			break;
 		case EMovement::Fly: // in air
 			type.MovementMask = MapFieldAirUnit; // already occupied
 			break;
 		case EMovement::Naval: // on water
 			if (type.CanTransport()) {
-				type.MovementMask =
-					MapFieldLandUnit |
-					MapFieldSeaUnit |
-					MapFieldBuilding | // already occupied
-					MapFieldLandAllowed; // can't move on this
+				type.MovementMask = MapFieldLandUnit | MapFieldSeaUnit | MapFieldBuilding
+				                  | // already occupied
+				                    MapFieldLandAllowed; // can't move on this
 				// Johns: MapFieldUnpassable only for land units?
 			} else {
 				type.MovementMask =
-					MapFieldLandUnit |
-					MapFieldSeaUnit |
-					MapFieldBuilding | // already occupied
-					MapFieldCoastAllowed |
-					MapFieldLandAllowed | // can't move on this
+					MapFieldLandUnit | MapFieldSeaUnit | MapFieldBuilding | // already occupied
+					MapFieldCoastAllowed | MapFieldLandAllowed | // can't move on this
 					MapFieldUnpassable;
 			}
 			break;
@@ -635,11 +625,9 @@ void UpdateUnitStats(CUnitType &type, int reset)
 	if (type.Building || type.BoolFlag[SHOREBUILDING_INDEX].value) {
 		// Shore building is something special.
 		if (type.BoolFlag[SHOREBUILDING_INDEX].value) {
-			type.MovementMask =
-				MapFieldLandUnit |
-				MapFieldSeaUnit |
-				MapFieldBuilding | // already occupied
-				MapFieldLandAllowed; // can't build on this
+			type.MovementMask = MapFieldLandUnit | MapFieldSeaUnit | MapFieldBuilding
+			                  | // already occupied
+			                    MapFieldLandAllowed; // can't build on this
 		}
 		type.MovementMask |= MapFieldNoBuilding;
 		//
@@ -664,7 +652,6 @@ void UpdateUnitStats(CUnitType &type, int reset)
 	}
 }
 
-
 /**
 **  Update the player stats for changed unit types.
 **  @param reset indicates wether default value should be set to each stat (level, upgrades)
@@ -685,8 +672,7 @@ void UpdateStats(int reset)
 **  @param plynr  Player number.
 **  @param file   Output file.
 */
-static bool SaveUnitStats(const CUnitStats &stats, const CUnitType &type, int plynr,
-						  CFile &file)
+static bool SaveUnitStats(const CUnitStats &stats, const CUnitType &type, int plynr, CFile &file)
 {
 	Assert(plynr < PlayerMax);
 
@@ -750,6 +736,14 @@ void SaveUnitTypes(CFile &file)
 			file.printf("\n");
 		}
 	}
+	// Save the script-declared mode affordances with the unit definitions.
+	for (const auto &[source, target] : AiRegisteredUnitModes()) {
+		if (source < UnitTypes.size() && target < UnitTypes.size()) {
+			file.printf("AiRegisterUnitMode(\"%s\", \"%s\")\n",
+			            UnitTypes[source]->Ident.c_str(),
+			            UnitTypes[target]->Ident.c_str());
+		}
+	}
 }
 
 /**
@@ -809,7 +803,11 @@ std::pair<CUnitType *, bool> NewUnitTypeSlot(std::string_view ident)
 **  @todo  Do screen position calculation in high level.
 **         Better way to handle in x mirrored sprites.
 */
-void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorIndex, int frame, const PixelPos &screenPos)
+void DrawUnitType(const CUnitType &type,
+                  CPlayerColorGraphic *sprite,
+                  int colorIndex,
+                  int frame,
+                  const PixelPos &screenPos)
 {
 	PixelPos pos = screenPos;
 	// FIXME: move this calculation to high level.
@@ -827,7 +825,8 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 		const int row = type.NumDirections / 2 + 1;
 
 		if (frame < 0) {
-			frame = ((-frame - 1) / row) * type.NumDirections + type.NumDirections - (-frame - 1) % row;
+			frame =
+				((-frame - 1) / row) * type.NumDirections + type.NumDirections - (-frame - 1) % row;
 		} else {
 			frame = (frame / row) * type.NumDirections + frame % row;
 		}
@@ -840,7 +839,7 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 */
 static int GetStillFrame(const CUnitType &type)
 {
-	for (auto& anim : type.Animations->Still) {
+	for (auto &anim : type.Animations->Still) {
 		auto frame = anim->GetStillFrame(type);
 		if (frame) {
 			return *frame;
@@ -856,7 +855,7 @@ void InitUnitTypes(int reset_player_stats)
 {
 	for (size_t i = 0; i < UnitTypes.size(); ++i) {
 		CUnitType &type = *UnitTypes[i];
-		Assert(type.Slot == (int)i);
+		Assert(type.Slot == (int) i);
 
 		if (type.Animations == nullptr) {
 			DebugPrint(_("unit-type '%s' without animations, ignored.\n"), type.Ident.c_str());
@@ -888,7 +887,8 @@ void InitUnitTypes(int reset_player_stats)
 void LoadUnitTypeSprite(CUnitType &type)
 {
 	if (!type.ShadowFile.empty()) {
-		type.ShadowSprite = CGraphic::ForceNew(type.ShadowFile, type.ShadowWidth, type.ShadowHeight);
+		type.ShadowSprite =
+			CGraphic::ForceNew(type.ShadowFile, type.ShadowWidth, type.ShadowHeight);
 		type.ShadowSprite->Load();
 		if (type.ShadowScale != 1) {
 			type.ShadowSprite->Resize(type.ShadowSprite->GetGraphicWidth() / type.ShadowScale,
@@ -909,16 +909,16 @@ void LoadUnitTypeSprite(CUnitType &type)
 				continue;
 			}
 			if (!resinfo->FileWhenLoaded.empty()) {
-				resinfo->SpriteWhenLoaded = CPlayerColorGraphic::New(resinfo->FileWhenLoaded,
-																	 type.Width, type.Height);
+				resinfo->SpriteWhenLoaded =
+					CPlayerColorGraphic::New(resinfo->FileWhenLoaded, type.Width, type.Height);
 				resinfo->SpriteWhenLoaded->Load();
 				if (type.Flip) {
 					resinfo->SpriteWhenLoaded->Flip();
 				}
 			}
 			if (!resinfo->FileWhenEmpty.empty()) {
-				resinfo->SpriteWhenEmpty = CPlayerColorGraphic::New(resinfo->FileWhenEmpty,
-																	type.Width, type.Height);
+				resinfo->SpriteWhenEmpty =
+					CPlayerColorGraphic::New(resinfo->FileWhenEmpty, type.Width, type.Height);
 				resinfo->SpriteWhenEmpty->Load();
 				if (type.Flip) {
 					resinfo->SpriteWhenEmpty->Flip();
@@ -1008,6 +1008,7 @@ void CUnitTypeVar::Clear()
 */
 void CleanUnitTypes()
 {
+	AiClearRegisteredUnitModes();
 	DebugPrint("FIXME: icon, sounds not freed.\n");
 	FreeAnimations();
 

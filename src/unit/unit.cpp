@@ -3149,6 +3149,9 @@ void HitUnit(CUnit *attacker, CUnit &target, int damage, const Missile *missile)
 
 	const int hpBefore = target.Variable[HP_INDEX].Value;
 	if (HitUnit_IsUnitWillDie(attacker, target, damage)) { // unit is killed or destroyed
+		if (AiExecutionDiagnosticsEnabled) {
+			AiRecordDamage(attacker, target, hpBefore);
+		}
 		HitUnit_CreditEnemyAssetDamage(attacker, target, hpBefore);
 		if (attacker) {
 			//  Setting ai threshold counter to 0 so it can target other units
@@ -3162,6 +3165,9 @@ void HitUnit(CUnit *attacker, CUnit &target, int damage, const Missile *missile)
 	}
 
 	HitUnit_ApplyDamage(attacker, target, damage);
+	if (AiExecutionDiagnosticsEnabled) {
+		AiRecordDamage(attacker, target, hpBefore - target.Variable[HP_INDEX].Value);
+	}
 	HitUnit_CreditEnemyAssetDamage(attacker, target, hpBefore - target.Variable[HP_INDEX].Value);
 	HitUnit_BuildingCapture(attacker, target, damage);
 	HitUnit_ShowDamageMissile(target, damage);

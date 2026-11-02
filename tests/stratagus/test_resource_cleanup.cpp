@@ -11,26 +11,22 @@
 
 #include <doctest.h>
 
+// Engine utility headers define L as a macro; doctest must precede them.
 #include "action/action_resource.h"
-
 #include "actions.h"
+#include "commands.h"
 #include "stratagus.h"
 #include "unit.h"
 
 struct ResourceOrderTestAccess
 {
-	static void DropResource(COrder_Resource &order, CUnit &unit)
-	{
-		order.DropResource(unit);
-	}
+	static void DropResource(COrder_Resource &order, CUnit &unit) { order.DropResource(unit); }
 
-	static CUnit *Mine(COrder_Resource &order)
-	{
-		return order.Resource.Mine;
-	}
+	static CUnit *Mine(COrder_Resource &order) { return order.Resource.Mine; }
 };
 
-namespace {
+namespace
+{
 
 void PrepareUnit(CUnit &unit, CUnitType &type, CPlayer &player)
 {
@@ -40,7 +36,7 @@ void PrepareUnit(CUnit &unit, CUnitType &type, CPlayer &player)
 	unit.Orders.push_back(COrder::NewActionStill());
 }
 
-}
+} // namespace
 
 TEST_CASE("Resource order destructor deassigns live mine workers")
 {
@@ -69,6 +65,55 @@ TEST_CASE("Resource order destructor deassigns live mine workers")
 	CHECK(mine.Resource.AssignedWorkers.empty());
 	CHECK(worker.Refs == 1);
 	CHECK(mine.Refs == 1);
+}
+
+TEST_CASE("Pending resource orders distinguish workers before they carry anything")
+{
+	CPlayer player;
+	player.Index = 0;
+	CUnitType workerType;
+	workerType.BoolFlag.resize(HARVESTER_INDEX + 1);
+	workerType.BoolFlag[HARVESTER_INDEX].value = true;
+	CUnitType goldMineType;
+	CUnitType woodSourceType;
+	goldMineType.GivesResource = GoldCost;
+	woodSourceType.GivesResource = WoodCost;
+	CUnit goldWorker;
+	CUnit woodWorker;
+	CUnit goldMine;
+	CUnit woodSource;
+	PrepareUnit(goldWorker, workerType, player);
+	PrepareUnit(woodWorker, workerType, player);
+	PrepareUnit(goldMine, goldMineType, player);
+	PrepareUnit(woodSource, woodSourceType, player);
+
+	CommandResource(goldWorker, goldMine, EFlushMode::On);
+	CommandResource(woodWorker, woodSource, EFlushMode::On);
+	REQUIRE(goldWorker.Orders.size() == 2);
+	REQUIRE(woodWorker.Orders.size() == 2);
+	CHECK(goldWorker.CurrentOrder()->Finished);
+	CHECK(woodWorker.CurrentOrder()->Finished);
+
+	CHECK(goldWorker.CurrentResource == 0);
+	CHECK(woodWorker.CurrentResource == 0);
+	CHECK(goldWorker.ResourcesHeld == 0);
+	CHECK(woodWorker.ResourcesHeld == 0);
+	CHECK(
+		static_cast<const COrder_Resource &>(*goldWorker.CurrentPendingOrder()).GetCurrentResource()
+		== GoldCost);
+	CHECK(
+		static_cast<const COrder_Resource &>(*woodWorker.CurrentPendingOrder()).GetCurrentResource()
+		== WoodCost);
+
+	CUnit queuedWorker;
+	PrepareUnit(queuedWorker, workerType, player);
+	CommandResource(queuedWorker, goldMine, EFlushMode::Off);
+	REQUIRE(queuedWorker.Orders.size() == 2);
+	CHECK(queuedWorker.CurrentPendingOrder()->Action == UnitAction::Still);
+	queuedWorker.Orders.clear();
+
+	goldWorker.Orders.clear();
+	woodWorker.Orders.clear();
 }
 
 TEST_CASE("Dropping carried resources clears mine assignment")

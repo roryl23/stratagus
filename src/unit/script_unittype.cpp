@@ -2353,7 +2353,12 @@ void UpdateUnitVariables(CUnit &unit)
 	unit.Variable[TRANSPORT_INDEX].Value = unit.BoardCount;
 	unit.Variable[TRANSPORT_INDEX].Max = unit.Type->MaxOnBoard;
 
-	unit.CurrentOrder()->UpdateUnitVariables(unit);
+	// A released unit can still be referenced by a Lua death callback.
+	// It has no current order, but its other variables remain queryable.
+	const COrder *order = unit.Orders.empty() ? nullptr : unit.CurrentOrder();
+	if (order != nullptr) {
+		order->UpdateUnitVariables(unit);
+	}
 
 	// Resources.
 	if (unit.Type->GivesResource) {
@@ -2392,7 +2397,7 @@ void UpdateUnitVariables(CUnit &unit)
 	unit.Variable[POS_BOTTOM_INDEX].Max = Map.Info.MapHeight;
 
 	// Target Position
-	const Vec2i goalPos = unit.CurrentOrder()->GetGoalPos();
+	const Vec2i goalPos = order != nullptr ? order->GetGoalPos() : Vec2i(-1, -1);
 	unit.Variable[TARGETPOSX_INDEX].Value = goalPos.x;
 	unit.Variable[TARGETPOSX_INDEX].Max = Map.Info.MapWidth;
 	unit.Variable[TARGETPOSY_INDEX].Value = goalPos.y;
@@ -2411,7 +2416,7 @@ void UpdateUnitVariables(CUnit &unit)
 	unit.Variable[SLOT_INDEX].Max = UnitManager->GetUsedSlotCount();
 
 	// Is Alive
-	unit.Variable[ISALIVE_INDEX].Value = unit.IsAlive() ? 1 : 0;
+	unit.Variable[ISALIVE_INDEX].Value = order != nullptr && unit.IsAlive() ? 1 : 0;
 	unit.Variable[ISALIVE_INDEX].Max = 1;
 
 	// Player

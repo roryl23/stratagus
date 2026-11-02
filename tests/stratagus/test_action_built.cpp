@@ -28,11 +28,17 @@
 //
 
 #include <doctest.h>
+#include <string>
 
+// Engine utility headers define L as a macro; doctest must precede them.
+#include "action/action_build.h"
+#include "action/action_built.h"
+#include "actions.h"
+#include "commands.h"
+#include "construct.h"
+#include "map.h"
 #include "stratagus.h"
 #include "unit.h"
-#include "action/action_built.h"
-#include "construct.h"
 
 class tested_COrder_Built : public COrder_Built
 {
@@ -55,20 +61,63 @@ public:
 	}
 };
 
-namespace {
-	std::vector<CConstructionFrame> makeFrames(
-		const std::vector<std::pair<int, int>>& vec)
-	{
-		std::vector<CConstructionFrame> cframes;
-		const std::size_t size = vec.size();
-		cframes.resize(size);
-		for (int i = 0; i < size; ++i) {
-			cframes[i].Percent = vec[i].first;
-			cframes[i].Frame = vec[i].second;
-		}
-		return cframes;
+namespace
+{
+std::vector<CConstructionFrame> makeFrames(const std::vector<std::pair<int, int>> &vec)
+{
+	std::vector<CConstructionFrame> cframes;
+	const std::size_t size = vec.size();
+	cframes.resize(size);
+	for (int i = 0; i < size; ++i) {
+		cframes[i].Percent = vec[i].first;
+		cframes[i].Frame = vec[i].second;
 	}
-};
+	return cframes;
+}
+}; // namespace
+
+TEST_CASE("Flushed build order exposes the requested building before movement")
+{
+	CPlayer player;
+	CUnitType builderType;
+	CUnitType firstBuilding;
+	CUnitType secondBuilding;
+	firstBuilding.BoolFlag.resize(BUILDEROUTSIDE_INDEX + 1);
+	secondBuilding.BoolFlag.resize(BUILDEROUTSIDE_INDEX + 1);
+	firstBuilding.Ident = "unit-farm";
+	secondBuilding.Ident = "unit-barracks";
+	CUnit builder;
+	builder.Type = &builderType;
+	builder.Player = &player;
+	builder.Refs = 1;
+	builder.Orders.push_back(COrder::NewActionStill());
+
+	struct MapSizeGuard
+	{
+		int width = Map.Info.MapWidth;
+		int height = Map.Info.MapHeight;
+		~MapSizeGuard()
+		{
+			Map.Info.MapWidth = width;
+			Map.Info.MapHeight = height;
+		}
+	} mapSizeGuard;
+	Map.Info.MapWidth = 8;
+	Map.Info.MapHeight = 8;
+
+	CommandBuildBuilding(builder, Vec2i(2, 3), firstBuilding, EFlushMode::On);
+	REQUIRE(builder.Orders.size() == 2);
+	CHECK(builder.CurrentOrder()->Finished);
+	CHECK(static_cast<const COrder_Build &>(*builder.CurrentPendingOrder()).GetUnitType().Ident
+	      == "unit-farm");
+	CHECK(builder.CurrentPendingOrder()->GetGoalPos() == Vec2i(2, 3));
+
+	CommandBuildBuilding(builder, Vec2i(4, 5), secondBuilding, EFlushMode::On);
+	REQUIRE(builder.Orders.size() == 2);
+	CHECK(static_cast<const COrder_Build &>(*builder.CurrentPendingOrder()).GetUnitType().Ident
+	      == "unit-barracks");
+	CHECK(builder.CurrentPendingOrder()->GetGoalPos() == Vec2i(4, 5));
+}
 
 TEST_CASE("COrder_Built Frame")
 {
@@ -84,51 +133,58 @@ TEST_CASE("COrder_Built Frame")
 	unit.Player = &player;
 	tested_COrder_Built order;
 
-	SUBCASE("init values") {
+	SUBCASE("init values")
+	{
 		CHECK(unit.Frame == 0);
 		CHECK(order.ProgressCounter == 0);
 	}
 
-	SUBCASE("size=0") {
+	SUBCASE("size=0")
+	{
 		frames = makeFrames({});
 
 		// check unit.Frame is not modified
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 0, 123) == 123);
 	}
 
-	SUBCASE("size=1") {
+	SUBCASE("size=1")
+	{
 		frames = makeFrames({
 			{0, 0},
 		});
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   0) == 0);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   1) == 0);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 0) == 0);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 1) == 0);
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 100) == 0);
 	}
 
-	SUBCASE("large steps") {
+	SUBCASE("large steps")
+	{
 		frames = makeFrames({
-			{ 0, 100},
+			{0, 100},
 			{50, 110},
 		});
 
-		SUBCASE("normal") {
-			CHECK(order.testUpdateConstrFrame_Percent(unit,   0) == 100);
-			CHECK(order.testUpdateConstrFrame_Percent(unit,   1) == 100);
-			CHECK(order.testUpdateConstrFrame_Percent(unit,  49) == 100);
-			CHECK(order.testUpdateConstrFrame_Percent(unit,  50) == 110);
-			CHECK(order.testUpdateConstrFrame_Percent(unit,  51) == 110);
+		SUBCASE("normal")
+		{
+			CHECK(order.testUpdateConstrFrame_Percent(unit, 0) == 100);
+			CHECK(order.testUpdateConstrFrame_Percent(unit, 1) == 100);
+			CHECK(order.testUpdateConstrFrame_Percent(unit, 49) == 100);
+			CHECK(order.testUpdateConstrFrame_Percent(unit, 50) == 110);
+			CHECK(order.testUpdateConstrFrame_Percent(unit, 51) == 110);
 			CHECK(order.testUpdateConstrFrame_Percent(unit, 100) == 110);
 		}
 
-		SUBCASE("mirrored") {
+		SUBCASE("mirrored")
+		{
 			CHECK(order.testUpdateConstrFrame_Percent(unit, 49, -1) == -101);
 			CHECK(order.testUpdateConstrFrame_Percent(unit, 50, -1) == -111);
 		}
 
-		SUBCASE("out of bounds") {
+		SUBCASE("out of bounds")
+		{
 			// return frame of first entry
-			CHECK(order.testUpdateConstrFrame_Percent(unit,  -1) == 100);
+			CHECK(order.testUpdateConstrFrame_Percent(unit, -1) == 100);
 			CHECK(order.testUpdateConstrFrame_Percent(unit, 101) == 110);
 		}
 	}
@@ -136,38 +192,38 @@ TEST_CASE("COrder_Built Frame")
 	SUBCASE("partially dense")
 	{
 		frames = makeFrames({
-			{  0, 0},
-			{  1, 1},
-			{  2, 2},
-			{ 65, 3},
-			{ 66, 4},
-			{ 67, 5},
-			{ 99, 6},
+			{0, 0},
+			{1, 1},
+			{2, 2},
+			{65, 3},
+			{66, 4},
+			{67, 5},
+			{99, 6},
 			{100, 7},
 		});
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   0) == 0);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   1) == 1);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   2) == 2);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   3) == 2);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 0) == 0);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 1) == 1);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 2) == 2);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 3) == 2);
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  50) == 2);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 50) == 2);
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  64) == 2);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  65) == 3);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  66) == 4);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  67) == 5);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  68) == 5);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 64) == 2);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 65) == 3);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 66) == 4);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 67) == 5);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 68) == 5);
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  98) == 5);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  99) == 6);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 98) == 5);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 99) == 6);
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 100) == 7);
 
 		SUBCASE("by progress")
 		{
-			CHECK(order.testUpdateConstrFrame_Progress(unit,   0) == 0);
-			CHECK(order.testUpdateConstrFrame_Progress(unit,   5) == 0);
-			CHECK(order.testUpdateConstrFrame_Progress(unit,   6) == 1);
+			CHECK(order.testUpdateConstrFrame_Progress(unit, 0) == 0);
+			CHECK(order.testUpdateConstrFrame_Progress(unit, 5) == 0);
+			CHECK(order.testUpdateConstrFrame_Progress(unit, 6) == 1);
 			CHECK(order.testUpdateConstrFrame_Progress(unit, 594) == 6);
 			CHECK(order.testUpdateConstrFrame_Progress(unit, 595) == 6);
 			CHECK(order.testUpdateConstrFrame_Progress(unit, 600) == 7);
@@ -177,9 +233,9 @@ TEST_CASE("COrder_Built Frame")
 	SUBCASE("repeated values")
 	{
 		frames = makeFrames({
-			{  0, 8},
-			{ 80, 1},
-			{ 90, 8},
+			{0, 8},
+			{80, 1},
+			{90, 8},
 		});
 
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 79) == 8);
@@ -188,22 +244,23 @@ TEST_CASE("COrder_Built Frame")
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 90) == 8);
 	}
 
-	SUBCASE("first key larger") {
+	SUBCASE("first key larger")
+	{
 		frames = makeFrames({
-			{ 10, 5},
+			{10, 5},
 		});
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  9) == 5);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 9) == 5);
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 10) == 5);
 	}
 
 	SUBCASE("duplicate keys")
 	{
 		frames = makeFrames({
-			{  0, 0},
-			{ 20, 1},
-			{ 20, 2},
-			{ 60, 3},
+			{0, 0},
+			{20, 1},
+			{20, 2},
+			{60, 3},
 		});
 
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 19) == 0);
@@ -211,43 +268,45 @@ TEST_CASE("COrder_Built Frame")
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 21) == 2);
 	}
 
-	SUBCASE("wrong key order") {
+	SUBCASE("wrong key order")
+	{
 		frames = makeFrames({
-			{ 75, 9},
-			{ 50, 8},
-			{  0, 7},
+			{75, 9},
+			{50, 8},
+			{0, 7},
 		});
 
 		CHECK_FALSE(ranges::is_sorted(frames, std::less<>{}, &CConstructionFrame::Percent));
-		const bool allgood =
-			order.testUpdateConstrFrame_Percent(unit,   0) == 7 &&
-			order.testUpdateConstrFrame_Percent(unit,  49) == 7 &&
-			order.testUpdateConstrFrame_Percent(unit,  50) == 8 &&
-			order.testUpdateConstrFrame_Percent(unit,  74) == 8 &&
-			order.testUpdateConstrFrame_Percent(unit,  75) == 9 &&
-			order.testUpdateConstrFrame_Percent(unit,  76) == 9;
+		const bool allgood = order.testUpdateConstrFrame_Percent(unit, 0) == 7
+		                  && order.testUpdateConstrFrame_Percent(unit, 49) == 7
+		                  && order.testUpdateConstrFrame_Percent(unit, 50) == 8
+		                  && order.testUpdateConstrFrame_Percent(unit, 74) == 8
+		                  && order.testUpdateConstrFrame_Percent(unit, 75) == 9
+		                  && order.testUpdateConstrFrame_Percent(unit, 76) == 9;
 		CHECK_FALSE(allgood);
 	}
 
-	SUBCASE("too small key value") {
+	SUBCASE("too small key value")
+	{
 		frames = makeFrames({
-			{ -1, 7},
+			{-1, 7},
 			{100, 8},
 		});
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   0) == 7);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   1) == 7);
-		CHECK(order.testUpdateConstrFrame_Percent(unit,  99) == 7);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 0) == 7);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 1) == 7);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 99) == 7);
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 100) == 8);
 	}
 
-	SUBCASE("too large key value") {
+	SUBCASE("too large key value")
+	{
 		frames = makeFrames({
-			{  0, 7},
+			{0, 7},
 			{101, 8},
 		});
 
-		CHECK(order.testUpdateConstrFrame_Percent(unit,   0) == 7);
+		CHECK(order.testUpdateConstrFrame_Percent(unit, 0) == 7);
 		CHECK(order.testUpdateConstrFrame_Percent(unit, 100) == 7);
 	}
 }

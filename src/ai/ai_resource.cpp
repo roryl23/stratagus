@@ -34,25 +34,23 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
-#include "settings.h"
-#include "stratagus.h"
-
-#include "ai_local.h"
-
 #include "action/action_build.h"
 #include "action/action_repair.h"
 #include "action/action_resource.h"
+#include "ai_local.h"
 #include "commands.h"
 #include "depend.h"
 #include "map.h"
+#include "network.h"
 #include "pathfinder.h"
 #include "player.h"
+#include "settings.h"
+#include "stratagus.h"
 #include "tileset.h"
 #include "unit.h"
 #include "unit_find.h"
 #include "unittype.h"
 #include "upgrade.h"
-#include "network.h"
 
 /*----------------------------------------------------------------------------
 --  Defines
@@ -78,14 +76,15 @@ static bool AiMakeUnit(CUnitType &type, const Vec2i &nearPos);
 static int AiCheckCosts(const int (&costs)[MaxCosts])
 {
 	// FIXME: the used costs shouldn't be calculated here
-	int(&used)[MaxCosts] = AiPlayer->Used;
+	int (&used)[MaxCosts] = AiPlayer->Used;
 
 	ranges::fill(used, 0);
 	for (CUnit *unit : AiPlayer->Player->GetUnits()) {
 		for (const auto &order : unit->Orders) {
 			if (order->Action == UnitAction::Build) {
 				const COrder_Build &orderBuild = *static_cast<const COrder_Build *>(order.get());
-				const int *building_costs = orderBuild.GetUnitType().Stats[AiPlayer->Player->Index].Costs;
+				const int *building_costs =
+					orderBuild.GetUnitType().Stats[AiPlayer->Player->Index].Costs;
 
 				for (int j = 1; j < MaxCosts; ++j) {
 					used[j] += building_costs[j];
@@ -125,18 +124,21 @@ static bool AiCheckSupply(const PlayerAi &pai, const CUnitType &type)
 	int remaining = 0;
 	for (const AiBuildQueue &queue : pai.UnitTypeBuilt) {
 		if (queue.Type->Stats[pai.Player->Index].Variables[SUPPLY_INDEX].Value) {
-			remaining += queue.Made * queue.Type->Stats[pai.Player->Index].Variables[SUPPLY_INDEX].Value;
+			remaining +=
+				queue.Made * queue.Type->Stats[pai.Player->Index].Variables[SUPPLY_INDEX].Value;
 		}
 	}
 
 	// We are already out of food.
-	remaining += pai.Player->Supply - pai.Player->Demand - type.Stats[pai.Player->Index].Variables[DEMAND_INDEX].Value;
+	remaining += pai.Player->Supply - pai.Player->Demand
+	           - type.Stats[pai.Player->Index].Variables[DEMAND_INDEX].Value;
 	if (remaining < 0) {
 		return false;
 	}
 	// Count what we train.
 	for (const AiBuildQueue &queue : pai.UnitTypeBuilt) {
-		remaining -= queue.Made * queue.Type->Stats[pai.Player->Index].Variables[DEMAND_INDEX].Value;
+		remaining -=
+			queue.Made * queue.Type->Stats[pai.Player->Index].Variables[DEMAND_INDEX].Value;
 		if (remaining < 0) {
 			return false;
 		}
@@ -167,6 +169,7 @@ public:
 	{
 		return (ignoreVisibility || unit->IsVisibleAsGoal(*player)) && unit->IsEnemy(*player);
 	}
+
 private:
 	const CPlayer *player;
 };
@@ -176,14 +179,15 @@ class IsAEnemyUnitWhichCanCounterAttackOf
 {
 public:
 	explicit IsAEnemyUnitWhichCanCounterAttackOf(const CPlayer &_player, const CUnitType &_type) :
-		player(&_player), type(&_type)
+		player(&_player),
+		type(&_type)
 	{}
 	bool operator()(const CUnit *unit) const
 	{
-		return (ignoreVisibility || unit->IsVisibleAsGoal(*player))
-			   && unit->IsEnemy(*player)
-			   && CanTarget(*unit->Type, *type);
+		return (ignoreVisibility || unit->IsVisibleAsGoal(*player)) && unit->IsEnemy(*player)
+		    && CanTarget(*unit->Type, *type);
 	}
+
 private:
 	const CPlayer *player;
 	const CUnitType *type;
@@ -200,12 +204,15 @@ private:
 **  @return        If there are any enemy units in the range
 */
 bool AiEnemyUnitsInDistance(const CPlayer &player,
-						    const CUnitType *type, const Vec2i &pos, unsigned range)
+                            const CUnitType *type,
+                            const Vec2i &pos,
+                            unsigned range)
 {
 	const Vec2i offset(range, range);
 
 	if (type == nullptr) {
-		std::vector<CUnit *> units = Select<1>(pos - offset, pos + offset, IsAEnemyUnitOf<true>(player));
+		std::vector<CUnit *> units =
+			Select<1>(pos - offset, pos + offset, IsAEnemyUnitOf<true>(player));
 		return !units.empty();
 	} else {
 		const Vec2i typeSize(type->TileWidth - 1, type->TileHeight - 1);
@@ -247,7 +254,6 @@ static bool IsAlreadyWorking(const CUnit &unit)
 	}
 	return false;
 }
-
 
 /**
 **  Check if we can build the building.
@@ -297,16 +303,20 @@ static bool AiBuildBuilding(const CUnitType &type, CUnitType &building, const Ve
 
 static bool AiRequestedTypeAllowed(const CPlayer &player, const CUnitType &type)
 {
-	for (const CUnitType *builder : AiHelpers.Build()[type.Slot]) {
-		if (player.UnitTypesAiActiveCount[builder->Slot] > 0
-			&& CheckDependByType(player, type)) {
+	const auto &builders = AiHelpers.Build();
+	if (type.Slot < 0 || static_cast<size_t>(type.Slot) >= builders.size()) {
+		return false;
+	}
+	for (const CUnitType *builder : builders[type.Slot]) {
+		if (player.UnitTypesAiActiveCount[builder->Slot] > 0 && CheckDependByType(player, type)) {
 			return true;
 		}
 	}
 	return false;
 }
 
-struct cnode {
+struct cnode
+{
 	int unit_cost;
 	int needmask;
 	CUnitType *type;
@@ -328,7 +338,6 @@ std::array<int, UnitTypeMax> AiGetBuildRequestsCount(const PlayerAi &pai)
 }
 
 extern CUnit *FindDepositNearLoc(CPlayer &p, const Vec2i &pos, int range, int resource);
-
 
 void AiNewDepotRequest(CUnit &worker)
 {
@@ -422,6 +431,7 @@ public:
 	{
 		return lhs->MapDistanceTo(worker) < rhs->MapDistanceTo(worker);
 	}
+
 private:
 	const CUnit &worker;
 };
@@ -452,7 +462,7 @@ std::pair<CUnit *, CUnit *> AiGetSuitableDepot(const CUnit &worker, const CUnit 
 	}
 	ranges::sort(depots, CompareDepotsByDistance(worker));
 
-	for (CUnit* unitPtr : depots) {
+	for (CUnit *unitPtr : depots) {
 		CUnit &unit = *unitPtr;
 
 		const unsigned int tooManyWorkers = 15;
@@ -501,7 +511,8 @@ static bool AiRequestSupply()
 		if (counter[type->Slot]) { // Already ordered.
 #if defined(DEBUG) && defined(DebugRequestSupply)
 			DebugPrint("%d: AiRequestSupply: Supply already build in %s\n",
-					   AiPlayer->Player->Index, type->Name.c_str());
+			           AiPlayer->Player->Index,
+			           type->Name.c_str());
 #endif
 			return false;
 		}
@@ -518,7 +529,8 @@ static bool AiRequestSupply()
 		for (int c = 1; c < MaxCosts; ++c) {
 			cache[j].unit_cost += type->Stats[AiPlayer->Player->Index].Costs[c];
 		}
-		cache[j].unit_cost += type->Stats[AiPlayer->Player->Index].Variables[SUPPLY_INDEX].Value - 1;
+		cache[j].unit_cost +=
+			type->Stats[AiPlayer->Player->Index].Variables[SUPPLY_INDEX].Value - 1;
 		cache[j].unit_cost /= type->Stats[AiPlayer->Player->Index].Variables[SUPPLY_INDEX].Value;
 		cache[j++].type = type;
 		Assert(j < 16);
@@ -536,11 +548,11 @@ static bool AiRequestSupply()
 				newqueue.Type = &type;
 				newqueue.Want = 1;
 				newqueue.Made = 1;
-				AiPlayer->UnitTypeBuilt.insert(
-					AiPlayer->UnitTypeBuilt.begin(), newqueue);
-#if defined( DEBUG) && defined( DebugRequestSupply )
+				AiPlayer->UnitTypeBuilt.insert(AiPlayer->UnitTypeBuilt.begin(), newqueue);
+#if defined(DEBUG) && defined(DebugRequestSupply)
 				DebugPrint("%d: AiRequestSupply: build Supply in %s\n",
-						   AiPlayer->Player->Index, type->Name.c_str());
+				           AiPlayer->Player->Index,
+				           type->Name.c_str());
 #endif
 				return false;
 			}
@@ -548,32 +560,25 @@ static bool AiRequestSupply()
 		AiPlayer->NeededMask |= cache[0].needmask;
 	}
 
-
-#if defined( DEBUG) && defined( DebugRequestSupply )
+#if defined(DEBUG) && defined(DebugRequestSupply)
 	std::string needed("");
 	for (int i = 1; i < MaxCosts; ++i) {
 		if (cache[0].needmask & (1 << i)) {
 			needed += ":";
 			switch (i) {
-				case GoldCost:
-					needed += "Gold<";
-					break;
-				case WoodCost:
-					needed += "Wood<";
-					break;
-				case OilCost:
-					needed += "Oil<";
-					break;
-				default:
-					needed += "unknown<";
-					break;
+				case GoldCost: needed += "Gold<"; break;
+				case WoodCost: needed += "Wood<"; break;
+				case OilCost: needed += "Oil<"; break;
+				default: needed += "unknown<"; break;
 			}
 			needed += '0' + i;
 			needed += ">";
 		}
 	}
 	DebugPrint("%d: AiRequestSupply: needed build %s with %s resource\n",
-			   AiPlayer->Player->Index, cache[0].type->Name.c_str(), needed.c_str());
+	           AiPlayer->Player->Index,
+	           cache[0].type->Name.c_str(),
+	           needed.c_str());
 #endif
 	return true;
 }
@@ -621,8 +626,9 @@ static bool AiMakeUnit(CUnitType &typeToMake, const Vec2i &nearPos)
 		//
 		// Check if we have a place for building or a unit to build.
 		//
-		const std::vector<std::vector<CUnitType *> > &tablep = type.Building ? AiHelpers.Build() : AiHelpers.Train();
-		if (type.Slot > tablep.size()) { // Oops not known.
+		const std::vector<std::vector<CUnitType *>> &tablep =
+			type.Building ? AiHelpers.Build() : AiHelpers.Train();
+		if (type.Slot < 0 || static_cast<size_t>(type.Slot) >= tablep.size()) { // Oops not known.
 			DebugPrint("%d: AiMakeUnit I: Nothing known about '%s'\n",
 			           AiPlayer->Player->Index,
 			           type.Ident.c_str());
@@ -699,7 +705,7 @@ void AiAddResearchRequest(CUpgrade *upgrade)
 	//
 	{ // multi-research case
 		const int n = AiHelpers.Research().size();
-		std::vector<std::vector<CUnitType *> > &tablep = AiHelpers.Research();
+		std::vector<std::vector<CUnitType *>> &tablep = AiHelpers.Research();
 
 		if (upgrade->ID < n) { // not known as multi-researchable upgrade
 			std::vector<CUnitType *> &table = tablep[upgrade->ID];
@@ -707,8 +713,7 @@ void AiAddResearchRequest(CUpgrade *upgrade)
 				const int *unit_count = AiPlayer->Player->UnitTypesAiActiveCount;
 				for (const CUnitType *type : table) {
 					// The type is available
-					if (unit_count[type->Slot]
-						&& AiResearchUpgrade(*type, *upgrade)) {
+					if (unit_count[type->Slot] && AiResearchUpgrade(*type, *upgrade)) {
 						return;
 					}
 				}
@@ -718,7 +723,7 @@ void AiAddResearchRequest(CUpgrade *upgrade)
 	}
 	{ // single-research case
 		const int n = AiHelpers.SingleResearch().size();
-		std::vector<std::vector<CUnitType *> > &tablep = AiHelpers.SingleResearch();
+		std::vector<std::vector<CUnitType *>> &tablep = AiHelpers.SingleResearch();
 
 		if (upgrade->ID < n) { // not known
 			std::vector<CUnitType *> &table = tablep[upgrade->ID];
@@ -731,8 +736,7 @@ void AiAddResearchRequest(CUpgrade *upgrade)
 				const int *unit_count = AiPlayer->Player->UnitTypesAiActiveCount;
 				for (const CUnitType *type : table) {
 					// The type is available
-					if (unit_count[type->Slot]
-						&& AiResearchUpgrade(*type, *upgrade)) {
+					if (unit_count[type->Slot] && AiResearchUpgrade(*type, *upgrade)) {
 						return;
 					}
 				}
@@ -792,9 +796,9 @@ void AiAddUpgradeToRequest(CUnitType &type)
 	// Check if we have a place for the upgrade to.
 	//
 	const int n = AiHelpers.Upgrade().size();
-	std::vector<std::vector<CUnitType *> > &tablep = AiHelpers.Upgrade();
+	std::vector<std::vector<CUnitType *>> &tablep = AiHelpers.Upgrade();
 
-	if (type.Slot > n) { // Oops not known.
+	if (type.Slot < 0 || type.Slot >= n) { // Oops not known.
 		DebugPrint("%d: AiAddUpgradeToRequest I: Nothing known about '%s'\n",
 		           AiPlayer->Player->Index,
 		           type.Ident.c_str());
@@ -828,7 +832,12 @@ static void AiCheckingWork()
 {
 	// Supply has the highest priority
 	if (AiPlayer->NeedSupply) {
-		if (AiPlayer->UnitTypeBuilt.empty() || AiPlayer->UnitTypeBuilt[0].Type->Stats[AiPlayer->Player->Index].Variables[SUPPLY_INDEX].Value == 0) {
+		if (AiPlayer->UnitTypeBuilt.empty()
+		    || AiPlayer->UnitTypeBuilt[0]
+		               .Type->Stats[AiPlayer->Player->Index]
+		               .Variables[SUPPLY_INDEX]
+		               .Value
+		           == 0) {
 			AiPlayer->NeedSupply = false;
 			AiRequestSupply();
 		}
@@ -844,7 +853,8 @@ static void AiCheckingWork()
 		// Buildings can be destroyed.
 
 		// Check if we have enough food.
-		if (type.Stats[AiPlayer->Player->Index].Variables[DEMAND_INDEX].Value && !AiCheckSupply(*AiPlayer, type)) {
+		if (type.Stats[AiPlayer->Player->Index].Variables[DEMAND_INDEX].Value
+		    && !AiCheckSupply(*AiPlayer, type)) {
 			AiPlayer->NeedSupply = true;
 			new_supply = true;
 		}
@@ -862,7 +872,8 @@ static void AiCheckingWork()
 		} else if (queue.Want > queue.Made && queue.Wait <= GameCycle) {
 			if (AiMakeUnit(type, queue.Pos)) {
 				// AiRequestSupply can change UnitTypeBuilt so recalculate queue
-				AiBuildQueue &queue2 = AiPlayer->UnitTypeBuilt[AiPlayer->UnitTypeBuilt.size() - sz + i];
+				AiBuildQueue &queue2 =
+					AiPlayer->UnitTypeBuilt[AiPlayer->UnitTypeBuilt.size() - sz + i];
 				++queue2.Made;
 				queue2.Wait = 0;
 			} else if (queue.Type->Building) {
@@ -897,7 +908,8 @@ static bool AiAssignHarvesterFromTerrain(CUnit &unit, int resource)
 {
 	// TODO : hardcoded forest
 	// Code for terrain harvesters. Search for piece of terrain to mine.
-	if (auto forestPos = FindTerrainType(unit.Type->MovementMask, MapFieldForest, 1000, *unit.Player, unit.tilePos)) {
+	if (auto forestPos = FindTerrainType(
+			unit.Type->MovementMask, MapFieldForest, 1000, *unit.Player, unit.tilePos)) {
 		CommandResourceLoc(unit, *forestPos, EFlushMode::On);
 		return true;
 	}
@@ -997,8 +1009,7 @@ static void AiCollectResources()
 		}
 
 		// See if it's assigned already
-		if (unit->Orders.size() == 1 &&
-			unit->CurrentAction() == UnitAction::Resource) {
+		if (unit->Orders.size() == 1 && unit->CurrentAction() == UnitAction::Resource) {
 			const COrder_Resource &order = *static_cast<COrder_Resource *>(unit->CurrentOrder());
 			const int c = order.GetCurrentResource();
 			units_assigned[c].push_back(unit);
@@ -1092,7 +1103,8 @@ static void AiCollectResources()
 			// If there is a free worker for c, take it.
 			if (num_units_unassigned[c]) {
 				// Take the unit.
-				while (0 < num_units_unassigned[c] && !AiAssignHarvester(*units_unassigned[c][0], c)) {
+				while (0 < num_units_unassigned[c]
+				       && !AiAssignHarvester(*units_unassigned[c][0], c)) {
 					// can't assign to c => remove from units_unassigned !
 					units_unassigned[c][0] = units_unassigned[c][--num_units_unassigned[c]];
 					units_unassigned[c].pop_back();
@@ -1111,7 +1123,8 @@ static void AiCollectResources()
 						}
 						for (int k = 0; k < num_units_unassigned[j]; ++k) {
 							if (units_unassigned[j][k] == unit) {
-								units_unassigned[j][k] = units_unassigned[j][--num_units_unassigned[j]];
+								units_unassigned[j][k] =
+									units_unassigned[j][--num_units_unassigned[j]];
 								units_unassigned[j].pop_back();
 								break;
 							}
@@ -1129,8 +1142,8 @@ static void AiCollectResources()
 
 					// Don't complete with lower priority ones...
 					if (wanted[src_c] > wanted[c]
-						|| (wanted[src_c] == wanted[c]
-							&& num_units_assigned[src_c] <= num_units_assigned[c] + 1)) {
+					    || (wanted[src_c] == wanted[c]
+					        && num_units_assigned[src_c] <= num_units_assigned[c] + 1)) {
 						continue;
 					}
 
@@ -1138,7 +1151,8 @@ static void AiCollectResources()
 						unit = units_assigned[src_c][k];
 
 						Assert(unit->CurrentAction() == UnitAction::Resource);
-						COrder_Resource &order = *static_cast<COrder_Resource *>(unit->CurrentOrder());
+						COrder_Resource &order =
+							*static_cast<COrder_Resource *>(unit->CurrentOrder());
 
 						if (order.IsGatheringFinished()) {
 							//worker returning with resource
@@ -1152,7 +1166,8 @@ static void AiCollectResources()
 						}
 
 						// Remove from src_c
-						units_assigned[src_c][k] = units_assigned[src_c][--num_units_assigned[src_c]];
+						units_assigned[src_c][k] =
+							units_assigned[src_c][--num_units_assigned[src_c]];
 						units_assigned[src_c].pop_back();
 
 						// j need one more
@@ -1231,7 +1246,7 @@ static bool AiRepairBuilding(const CPlayer &player, const CUnitType &type, CUnit
 static bool AiRepairUnit(CUnit &unit)
 {
 	int n = AiHelpers.Repair().size();
-	std::vector<std::vector<CUnitType *> > &tablep = AiHelpers.Repair();
+	std::vector<std::vector<CUnitType *>> &tablep = AiHelpers.Repair();
 	const CUnitType &type = *unit.Type;
 	if (type.Slot > n) { // Oops not known.
 		DebugPrint("%d: AiRepairUnit I: Nothing known about '%s'\n",
@@ -1287,11 +1302,10 @@ static void AiCheckRepair()
 
 		// Unit damaged?
 		// Don't repair attacked unit (wait 5 sec before repairing)
-		if (unit.Type->RepairHP
-			&& unit.CurrentAction() != UnitAction::Built
-			&& unit.CurrentAction() != UnitAction::UpgradeTo
-			&& unit.Variable[HP_INDEX].Value < unit.Variable[HP_INDEX].Max
-			&& unit.Attacked + 5 * CYCLES_PER_SECOND < GameCycle) {
+		if (unit.Type->RepairHP && unit.CurrentAction() != UnitAction::Built
+		    && unit.CurrentAction() != UnitAction::UpgradeTo
+		    && unit.Variable[HP_INDEX].Value < unit.Variable[HP_INDEX].Max
+		    && unit.Attacked + 5 * CYCLES_PER_SECOND < GameCycle) {
 			//
 			// FIXME: Repair only units under control
 			//
@@ -1303,7 +1317,8 @@ static void AiCheckRepair()
 			//
 			for (int j = 1; j < MaxCosts; ++j) {
 				if (unit.Stats->Costs[j]
-					&& (AiPlayer->Player->Resources[j] + AiPlayer->Player->StoredResources[j])  < 99) {
+				    && (AiPlayer->Player->Resources[j] + AiPlayer->Player->StoredResources[j])
+				           < 99) {
 					repair_flag = false;
 					break;
 				}
@@ -1320,21 +1335,23 @@ static void AiCheckRepair()
 		}
 		// Building under construction but no worker
 		if (unit.CurrentAction() == UnitAction::Built) {
-			bool has_repairing_worker = ranges::any_of(AiPlayer->Player->GetUnits(), [&](const CUnit *punit) {
-				COrder *order = punit->CurrentOrder();
-				if (order->Action == UnitAction::Repair) {
-					COrder_Repair &orderRepair = *static_cast<COrder_Repair *>(order);
+			bool has_repairing_worker =
+				ranges::any_of(AiPlayer->Player->GetUnits(), [&](const CUnit *punit) {
+					COrder *order = punit->CurrentOrder();
+					if (order->Action == UnitAction::Repair) {
+						COrder_Repair &orderRepair = *static_cast<COrder_Repair *>(order);
 
-					return orderRepair.GetReparableTarget() == &unit;
-				}
-				return false;
-			});
+						return orderRepair.GetReparableTarget() == &unit;
+					}
+					return false;
+				});
 			if (!has_repairing_worker) {
 				int j;
 				// Make sure we have enough resources first
 				for (j = 0; j < MaxCosts; ++j) {
 					// FIXME: the resources don't necessarily have to be in storage
-					if (AiPlayer->Player->Resources[j] + AiPlayer->Player->StoredResources[j] < unit.Stats->Costs[j]) {
+					if (AiPlayer->Player->Resources[j] + AiPlayer->Player->StoredResources[j]
+					    < unit.Stats->Costs[j]) {
 						break;
 					}
 				}
@@ -1381,8 +1398,7 @@ void AiExplore(const Vec2i &pos, int mask)
 	AiExplorationRequest req(pos, mask);
 
 	// Link into the exploration requests list
-	AiPlayer->FirstExplorationRequest.insert(
-		AiPlayer->FirstExplorationRequest.begin(), req);
+	AiPlayer->FirstExplorationRequest.insert(AiPlayer->FirstExplorationRequest.begin(), req);
 }
 
 /**
@@ -1399,8 +1415,8 @@ void AiResourceManager()
 	}
 
 	// Collect resources.
-	if ((GameCycle / CYCLES_PER_SECOND) % COLLECT_RESOURCES_INTERVAL ==
-		(unsigned long)AiPlayer->Player->Index % COLLECT_RESOURCES_INTERVAL) {
+	if ((GameCycle / CYCLES_PER_SECOND) % COLLECT_RESOURCES_INTERVAL
+	    == (unsigned long) AiPlayer->Player->Index % COLLECT_RESOURCES_INTERVAL) {
 		AiCollectResources();
 	}
 

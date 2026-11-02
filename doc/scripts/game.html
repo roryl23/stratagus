@@ -733,6 +733,19 @@ Get a unit's variable.
 <dd>Used for certain alternate uses of the function, described below.</dd>
 </dl>
 <p>
+A unit removed from the map can remain addressable by its slot during delayed
+release. Death callbacks can still read its identity and stored variables
+through <code>GetUnitVariable</code>. Once it has no orders,
+<code>CurrentAction</code> is 0, <code>CurrentOrderPosX</code>,
+<code>CurrentOrderPosY</code>, <code>TargetPosX</code> and
+<code>TargetPosY</code> are -1, and <code>Idle</code> and
+<code>Gathering</code> are false. Order-dependent Build, Research,
+Training and UpgradeTo progress is zero and disabled; no replacement order
+is created.
+Such a slot may eventually be reused, so these queries are only meaningful
+while it still refers to the same unit.
+</p>
+<p>
 
 Besides variable names, the <i>VariableName</i> field takes the following alternate values:
 <dl>

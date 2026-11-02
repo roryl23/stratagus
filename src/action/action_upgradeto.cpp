@@ -33,8 +33,6 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
-#include "stratagus.h"
-
 #include "action/action_upgradeto.h"
 
 #include "ai.h"
@@ -44,13 +42,13 @@
 #include "player.h"
 #include "script.h"
 #include "spells.h"
+#include "stratagus.h"
 #include "translate.h"
 #include "unit.h"
 #include "unittype.h"
 
 /// How many resources the player gets back if canceling upgrade
-#define CancelUpgradeCostsFactor   100
-
+#define CancelUpgradeCostsFactor 100
 
 /*----------------------------------------------------------------------------
 --  Functions
@@ -64,7 +62,8 @@ std::unique_ptr<COrder> COrder::NewActionTransformInto(CUnitType &type) /* overr
 	return order;
 }
 
-std::unique_ptr<COrder> COrder::NewActionUpgradeTo(CUnit &unit, CUnitType &type, bool instant) /* override */
+std::unique_ptr<COrder>
+COrder::NewActionUpgradeTo(CUnit &unit, CUnitType &type, bool instant) /* override */
 {
 	auto order = std::make_unique<COrder_UpgradeTo>();
 
@@ -97,10 +96,10 @@ static int TransformUnitIntoType(CUnit &unit, const CUnitType &newtype)
 		MapUnmarkUnitSight(unit);
 	} else {
 		// shortcut for quicker checking
-		if (unit.Type->FieldFlags == newtype.FieldFlags &&
-			unit.Type->MovementMask == newtype.MovementMask &&
-			unit.Type->TileHeight == newtype.TileHeight &&
-			unit.Type->TileWidth == newtype.TileWidth) {
+		if (unit.Type->FieldFlags == newtype.FieldFlags
+		    && unit.Type->MovementMask == newtype.MovementMask
+		    && unit.Type->TileHeight == newtype.TileHeight
+		    && unit.Type->TileWidth == newtype.TileWidth) {
 			// the unit is the same size and has the same flags,
 			// it can be here
 		} else {
@@ -124,13 +123,16 @@ static int TransformUnitIntoType(CUnit &unit, const CUnitType &newtype)
 		player.UnitTypesAiActiveCount[newtype.Slot]++;
 	}
 
-	player.Demand += newtype.Stats[player.Index].Variables[DEMAND_INDEX].Value - oldtype.Stats[player.Index].Variables[DEMAND_INDEX].Value;
-	player.Supply += newtype.Stats[player.Index].Variables[SUPPLY_INDEX].Value - oldtype.Stats[player.Index].Variables[SUPPLY_INDEX].Value;
+	player.Demand += newtype.Stats[player.Index].Variables[DEMAND_INDEX].Value
+	               - oldtype.Stats[player.Index].Variables[DEMAND_INDEX].Value;
+	player.Supply += newtype.Stats[player.Index].Variables[SUPPLY_INDEX].Value
+	               - oldtype.Stats[player.Index].Variables[SUPPLY_INDEX].Value;
 
 	// Change resource limit
 	for (int i = 0; i < MaxCosts; ++i) {
 		if (player.MaxResources[i] != -1) {
-			player.MaxResources[i] += newtype.Stats[player.Index].Storing[i] - oldtype.Stats[player.Index].Storing[i];
+			player.MaxResources[i] +=
+				newtype.Stats[player.Index].Storing[i] - oldtype.Stats[player.Index].Storing[i];
 			player.SetResource(i, player.StoredResources[i], EStoreType::Building);
 		}
 	}
@@ -142,8 +144,8 @@ static int TransformUnitIntoType(CUnit &unit, const CUnitType &newtype)
 		if (i == KILL_INDEX || i == XP_INDEX) {
 			unit.Variable[i].Value = unit.Variable[i].Max;
 		} else if (unit.Variable[i].Max && unit.Variable[i].Value) {
-			unit.Variable[i].Value = newstats.Variables[i].Max *
-									 unit.Variable[i].Value / unit.Variable[i].Max;
+			unit.Variable[i].Value =
+				newstats.Variables[i].Max * unit.Variable[i].Value / unit.Variable[i].Max;
 			unit.Variable[i].Max = std::max(newstats.Variables[i].Max, unit.Variable[i].Max);
 			unit.Variable[i].Increase = newstats.Variables[i].Increase;
 			unit.Variable[i].IncreaseFrequency = newstats.Variables[i].IncreaseFrequency;
@@ -184,7 +186,6 @@ static int TransformUnitIntoType(CUnit &unit, const CUnitType &newtype)
 	return 1;
 }
 
-
 #if 1 // TransFormInto
 
 void COrder_TransformInto::Save(CFile &file, const CUnit &unit) const /* override */
@@ -216,13 +217,11 @@ bool COrder_TransformInto::IsValid() const /* override */
 	return true;
 }
 
-
 PixelPos COrder_TransformInto::Show(const CViewport &,
                                     const PixelPos &lastScreenPos) const /* override */
 {
 	return lastScreenPos;
 }
-
 
 void COrder_TransformInto::Execute(CUnit &unit) /* override */
 {
@@ -232,13 +231,16 @@ void COrder_TransformInto::Execute(CUnit &unit) /* override */
 
 #endif
 
-#if 1  //  COrder_UpgradeTo
+#if 1 //  COrder_UpgradeTo
 
 void COrder_UpgradeTo::Save(CFile &file, const CUnit &unit) const /* override */
 {
 	file.printf("{\"action-upgrade-to\",");
 	if (this->Finished) {
 		file.printf(" \"finished\", ");
+	}
+	if (this->Instant) {
+		file.printf(" \"instant\", ");
 	}
 	file.printf(" \"type\", \"%s\",", this->Type->Ident.c_str());
 	file.printf(" \"ticks\", %d", this->Ticks);
@@ -253,6 +255,8 @@ bool COrder_UpgradeTo::ParseSpecificData(lua_State *l,
 	if (value == "type") {
 		++j;
 		this->Type = &UnitTypeByIdent(LuaToString(l, -1, j + 1));
+	} else if (value == "instant") {
+		this->Instant = true;
 	} else if (value == "ticks") {
 		++j;
 		this->Ticks = LuaToNumber(l, -1, j + 1);
@@ -273,7 +277,6 @@ PixelPos COrder_UpgradeTo::Show(const CViewport &,
 	return lastScreenPos;
 }
 
-
 static void AnimateActionUpgradeTo(CUnit &unit)
 {
 	CAnimations &animations = *unit.Type->Animations;
@@ -286,7 +289,7 @@ void COrder_UpgradeTo::Execute(CUnit &unit) /* override */
 	AnimateActionUpgradeTo(unit);
 	if (unit.Wait) {
 		unit.Wait--;
-		return ;
+		return;
 	}
 	CPlayer &player = *unit.Player;
 	const CUnitType &newtype = *this->Type;
@@ -295,12 +298,12 @@ void COrder_UpgradeTo::Execute(CUnit &unit) /* override */
 	this->Ticks += std::max(1, player.SpeedUpgrade / SPEEDUP_FACTOR);
 	if (!this->Instant && this->Ticks < newstats.Costs[TimeCost]) {
 		unit.Wait = CYCLES_PER_SECOND / 6;
-		return ;
+		return;
 	}
 
 	if (unit.Anim.Unbreakable) {
 		this->Ticks = this->Instant ? 0 : newstats.Costs[TimeCost];
-		return ;
+		return;
 	}
 
 	if (TransformUnitIntoType(unit, newtype) == 0) {
@@ -308,7 +311,7 @@ void COrder_UpgradeTo::Execute(CUnit &unit) /* override */
 		// give resources back
 		player.AddCosts(newstats.Costs);
 		this->Finished = true;
-		return ;
+		return;
 	}
 	player.Notify(ColorGreen, unit.tilePos, _("Upgrade to %s complete"), unit.Type->Name.c_str());
 

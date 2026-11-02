@@ -36,6 +36,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 /*----------------------------------------------------------------------------
@@ -85,7 +86,8 @@ enum class AiCommandVerb : uint8_t
 	CancelBuild,
 	CancelResearch,
 	CancelUpgradeTo,
-	CancelTraining
+	CancelTraining,
+	UnitMode
 };
 
 struct AiCommandPrimitive
@@ -108,6 +110,12 @@ struct AiCommandBatch
 extern bool CanExecuteAiCommandBatch(const AiCommandBatch &batch);
 /// Side-effect-free unit-type affordability and limit preflight used by AI batches.
 extern bool AiBatchCanAffordType(const CPlayer &player, const CUnitType &type);
+/// Game scripts explicitly allow source/target type pairs for instant, cost-neutral mode changes.
+extern void AiRegisterUnitMode(uint16_t source, uint16_t target);
+extern bool AiUnitModeRegistered(uint16_t source, uint16_t target);
+extern bool AiUnitModeAvailable(const CUnitType &source, const CUnitType &target);
+extern const std::vector<std::pair<uint16_t, uint16_t>> &AiRegisteredUnitModes();
+extern void AiClearRegisteredUnitModes();
 /// Entire batch is checked before any command can mutate simulation state.
 extern bool ExecuteAiCommandBatch(const AiCommandBatch &batch);
 

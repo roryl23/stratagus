@@ -45,6 +45,7 @@
 #include "spells.h"
 
 #include "actions.h"
+#include "ai.h"
 #include "commands.h"
 #include "map.h"
 #include "sound.h"
@@ -512,7 +513,8 @@ bool AutoCastSpell(CUnit &caster, const SpellType &spell)
 **
 ** @return          !=0 if spell should/can continue or 0 to stop
 */
-int SpellCast(CUnit &caster, const SpellType &spell, CUnit *target, const Vec2i &goalPos)
+int SpellCast(
+	CUnit &caster, const SpellType &spell, CUnit *target, const Vec2i &goalPos, bool automatic)
 {
 	Vec2i pos = goalPos;
 
@@ -565,6 +567,9 @@ int SpellCast(CUnit &caster, const SpellType &spell, CUnit *target, const Vec2i 
 			caster.SpellCoolDownTimers[spell.Slot] = spell.CoolDown;
 		} else {
 			WarnInvalidSpellCooldown(caster, spell, "SpellCast");
+		}
+		if (AiExecutionDiagnosticsEnabled) {
+			AiRecordSpell(caster, spell, target, pos.x, pos.y, automatic);
 		}
 		//
 		// Spells like blizzard are casted again.

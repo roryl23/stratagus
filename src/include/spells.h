@@ -70,18 +70,18 @@ public:
 	SpellActionType(int mod = 0) : ModifyManaCaster(mod) {}
 	virtual ~SpellActionType() {}
 
-	virtual int Cast(CUnit &caster, const SpellType &spell,
-					 CUnit* &target, const Vec2i &goalPos) = 0;
+	virtual int
+	Cast(CUnit &caster, const SpellType &spell, CUnit *&target, const Vec2i &goalPos) = 0;
 	virtual void Parse(lua_State *l, int startIndex, int endIndex) = 0;
 
 	const int ModifyManaCaster;
 };
 
-
 /**
 **  Different targets.
 */
-enum class ETarget {
+enum class ETarget
+{
 	Self,
 	Position,
 	Unit
@@ -106,15 +106,15 @@ public:
 	ConditionInfoVariable() = default;
 
 	ECondition Enable = ECondition::Ignore; /// Target is 'user defined variable'.
-	bool Check = false;             /// True if need to check that variable.
+	bool Check = false; /// True if need to check that variable.
 
-	int ExactValue = 0;             /// Target must have exactly ExactValue of it's value.
-	int ExceptValue = 0;            /// Target mustn't have ExceptValue of it's value.
-	int MinValue = 0;               /// Target must have more Value than that.
-	int MaxValue = 0;               /// Target must have less Value than that.
-	int MinMax = 0;                 /// Target must have more Max than that.
-	int MinValuePercent = 0;        /// Target must have more (100 * Value / Max) than that.
-	int MaxValuePercent = 0;        /// Target must have less (100 * Value / Max) than that.
+	int ExactValue = 0; /// Target must have exactly ExactValue of it's value.
+	int ExceptValue = 0; /// Target mustn't have ExceptValue of it's value.
+	int MinValue = 0; /// Target must have more Value than that.
+	int MaxValue = 0; /// Target must have less Value than that.
+	int MinMax = 0; /// Target must have more Max than that.
+	int MinValuePercent = 0; /// Target must have more (100 * Value / Max) than that.
+	int MaxValuePercent = 0; /// Target must have less (100 * Value / Max) than that.
 
 	bool ConditionApplyOnCaster = false; /// true if these condition are for caster.
 	// FIXME : More (increase, MaxMax) ?
@@ -132,14 +132,18 @@ public:
 	//
 	//  Conditions that check specific flags. Possible values are the defines below.
 	//
-	ECondition Alliance = ECondition::Ignore; /// Target is allied. (neutral is neither allied, nor opponent)
-	ECondition Opponent = ECondition::Ignore; /// Target is opponent. (neutral is neither allied, nor opponent)
+	ECondition Alliance =
+		ECondition::Ignore; /// Target is allied. (neutral is neither allied, nor opponent)
+	ECondition Opponent =
+		ECondition::Ignore; /// Target is opponent. (neutral is neither allied, nor opponent)
 	ECondition TargetSelf = ECondition::ShouldBeFalse; /// Target is the same as the caster.
 
 	std::vector<ECondition> BoolFlag; /// User defined boolean flag.
 
 	std::vector<ConditionInfoVariable> Variable;
-	mutable LuaCallback<bool(std::string_view spellName, int casterId, int goalX, int goalY, int targetId)> CheckFunc;
+	mutable LuaCallback<bool(
+		std::string_view spellName, int casterId, int goalX, int goalY, int targetId)>
+		CheckFunc;
 	//
 	//  @todo more? feel free to add, here and to
 	//  @todo PassCondition, CclSpellParseCondition, SaveSpells
@@ -157,13 +161,13 @@ public:
 #define ACP_DISTANCE -2
 	AutoCastInfo() = default;
 	/// @todo this below is SQUARE!!!
-	int Range = 0;                   /// Max range of the target.
-	int MinRange = 0;                /// Min range of the target.
+	int Range = 0; /// Max range of the target.
+	int MinRange = 0; /// Min range of the target.
 
-	int PriorytyVar = ACP_NOVALUE;   /// Variable to sort autocast targets by priority.
-	bool ReverseSort = false;        /// If true, small values have the highest priority.
+	int PriorytyVar = ACP_NOVALUE; /// Variable to sort autocast targets by priority.
+	bool ReverseSort = false; /// If true, small values have the highest priority.
 
-	std::unique_ptr<ConditionInfo> Condition;    /// Conditions to cast the spell.
+	std::unique_ptr<ConditionInfo> Condition; /// Conditions to cast the spell.
 
 	/// Detailed generic conditions (not per-target, where Condition is evaluated.)
 	/// Combat mode is when there are hostile non-coward units around
@@ -172,7 +176,7 @@ public:
 	ECondition Corpse = ECondition::ShouldBeFalse; /// If it should be casted on corpses
 
 	// Position autocast callback
-	LuaCallback<std::tuple<int, int>(const std::vector<int>& unitIds)> PositionAutoCast;
+	LuaCallback<std::tuple<int, int>(const std::vector<int> &unitIds)> PositionAutoCast;
 };
 
 /**
@@ -186,30 +190,32 @@ public:
 	bool IsCasterOnly() const { return !Range && Target == ETarget::Self; }
 
 	// Identification stuff
-	std::string Ident;    /// Spell unique identifier (spell-holy-vision)
-	std::string Name;     /// Spell name shown by the engine
-	int Slot;             /// Spell numeric identifier
+	std::string Ident; /// Spell unique identifier (spell-holy-vision)
+	std::string Name; /// Spell name shown by the engine
+	int Slot; /// Spell numeric identifier
 
 	// Spell Specifications
-	ETarget Target = ETarget::Self;          /// Targeting information. See TargetType.
-	std::vector<std::unique_ptr<SpellActionType>> Action; /// More arguments for spell (damage, delay, additional sounds...).
+	ETarget Target = ETarget::Self; /// Targeting information. See TargetType.
+	std::vector<std::unique_ptr<SpellActionType>>
+		Action; /// More arguments for spell (damage, delay, additional sounds...).
 
-	int Range = 0;                  /// Max range of the target.
+	int Range = 0; /// Max range of the target.
 #define INFINITE_RANGE 0xFFFFFFF
-	int ManaCost = 0;               /// Required mana for each cast.
-	int RepeatCast = 0;             /// If the spell will be cast again until out of targets.
-	int Costs[MaxCosts]{};          /// Resource costs of spell.
-	int CoolDown = 0;               /// How much time spell needs to be cast again.
+	int ManaCost = 0; /// Required mana for each cast.
+	int RepeatCast = 0; /// If the spell will be cast again until out of targets.
+	int Costs[MaxCosts]{}; /// Resource costs of spell.
+	int CoolDown = 0; /// How much time spell needs to be cast again.
 
-	int DependencyId = -1;          /// Id of upgrade, -1 if no upgrade needed for cast the spell.
-	std::unique_ptr<ConditionInfo> Condition;   /// Conditions to cast the spell. (generic (no test for each target))
+	int DependencyId = -1; /// Id of upgrade, -1 if no upgrade needed for cast the spell.
+	std::unique_ptr<ConditionInfo>
+		Condition; /// Conditions to cast the spell. (generic (no test for each target))
 
 	// Autocast information. No AICast means the AI use AutoCast.
-	std::unique_ptr<AutoCastInfo> AutoCast;     /// AutoCast information for your own units
-	std::unique_ptr<AutoCastInfo> AICast;       /// AutoCast information for ai. More detailed.
+	std::unique_ptr<AutoCastInfo> AutoCast; /// AutoCast information for your own units
+	std::unique_ptr<AutoCastInfo> AICast; /// AutoCast information for ai. More detailed.
 
 	// Graphics and sounds. Add something else here?
-	SoundConfig SoundWhenCast;  /// Sound played if cast
+	SoundConfig SoundWhenCast; /// Sound played if cast
 
 	bool ForceUseAnimation = false;
 };
@@ -222,7 +228,6 @@ public:
 **  Define the names and effects of all available spells.
 */
 extern std::vector<std::unique_ptr<SpellType>> SpellTypeTable;
-
 
 /*----------------------------------------------------------------------------
 --  Functions
@@ -241,12 +246,14 @@ extern void CleanSpells();
 extern bool SpellIsAvailable(const CPlayer &player, int SpellId);
 
 /// returns true if spell can be casted (enough mana, valid target)
-extern bool CanCastSpell(const CUnit &caster, const SpellType &spell,
-						 const CUnit *target, const Vec2i &goalPos);
+extern bool CanCastSpell(const CUnit &caster,
+                         const SpellType &spell,
+                         const CUnit *target,
+                         const Vec2i &goalPos);
 
 /// cast spell on target unit or place at x,y
-extern int SpellCast(CUnit &caster, const SpellType &spell,
-					 CUnit *target, const Vec2i &goalPos);
+extern int SpellCast(
+	CUnit &caster, const SpellType &spell, CUnit *target, const Vec2i &goalPos, bool automatic);
 
 /// auto cast the spell if possible
 extern bool AutoCastSpell(CUnit &caster, const SpellType &spell);
@@ -258,7 +265,6 @@ extern SpellType &SpellTypeByIdent(const std::string_view &ident);
 extern ECondition Ccl2Condition(lua_State *l, std::string_view value);
 
 std::variant<ECondition, int> Ccl2ConditionOrNumber(lua_State *l, std::string_view value);
-
 
 //@}
 

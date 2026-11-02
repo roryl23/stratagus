@@ -38,8 +38,6 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
-#include "stratagus.h"
-
 #include "action/action_spellcast.h"
 
 #include "animation.h"
@@ -51,6 +49,7 @@
 #include "script.h"
 #include "sound.h"
 #include "spells.h"
+#include "stratagus.h"
 #include "translate.h"
 #include "ui.h"
 #include "unit.h"
@@ -78,7 +77,8 @@ static void WarnInvalidSpellCastCooldown(const CUnit &unit, const SpellType &spe
 	           unit.Type->Ident.c_str());
 }
 
-/* static */ std::unique_ptr<COrder> COrder::NewActionSpellCast(const SpellType &spell, const Vec2i &pos, CUnit *target, bool isAutocast)
+/* static */ std::unique_ptr<COrder>
+COrder::NewActionSpellCast(const SpellType &spell, const Vec2i &pos, CUnit *target, bool isAutocast)
 {
 	auto order = std::make_unique<COrder_SpellCast>(isAutocast);
 
@@ -202,7 +202,7 @@ void COrder_SpellCast::OnAnimationAttack(CUnit &unit) /* override */
 	if (goal && !goal->IsVisibleAsGoal(*unit.Player)) {
 		unit.ReCast = 0;
 	} else {
-		unit.ReCast = SpellCast(unit, *this->Spell, goal, goalPos);
+		unit.ReCast = SpellCast(unit, *this->Spell, goal, goalPos, this->isAutocast);
 	}
 }
 
@@ -313,7 +313,6 @@ bool COrder_SpellCast::SpellMoveToTarget(CUnit &unit)
 	return false;
 }
 
-
 void COrder_SpellCast::Execute(CUnit &unit) /* override */
 {
 	COrder_SpellCast &order = *this;
@@ -362,7 +361,7 @@ void COrder_SpellCast::Execute(CUnit &unit) /* override */
 				if (!unit.RestoreOrder()) {
 					this->Finished = true;
 				}
-				return ;
+				return;
 			}
 			if (CheckForDeadGoal(unit)) {
 				return;
@@ -371,24 +370,24 @@ void COrder_SpellCast::Execute(CUnit &unit) /* override */
 			unit.ReCast = 0; // repeat spell on next pass? (defaults to `no')
 			this->State = 1;
 			[[fallthrough]];
-		case 1:                         // Move to the target.
+		case 1: // Move to the target.
 			if (spell.Range != INFINITE_RANGE) {
 				if (SpellMoveToTarget(unit) == true) {
 					if (!unit.RestoreOrder()) {
 						this->Finished = true;
 					}
-					return ;
+					return;
 				}
-				return ;
+				return;
 			} else {
 				this->State = 2;
 			}
 			[[fallthrough]];
-		case 2:                         // Cast spell on the target.
+		case 2: // Cast spell on the target.
 			if (!spell.IsCasterOnly() || spell.ForceUseAnimation) {
 				AnimateActionSpellCast(unit, *this);
 				if (unit.Anim.Unbreakable) {
-					return ;
+					return;
 				}
 			} else {
 				// FIXME: what todo, if unit/goal is removed?
@@ -396,7 +395,7 @@ void COrder_SpellCast::Execute(CUnit &unit) /* override */
 				if (goal && goal != &unit && !goal->IsVisibleAsGoal(*unit.Player)) {
 					unit.ReCast = 0;
 				} else {
-					unit.ReCast = SpellCast(unit, spell, goal, order.goalPos);
+					unit.ReCast = SpellCast(unit, spell, goal, order.goalPos, order.isAutocast);
 				}
 			}
 
@@ -422,7 +421,7 @@ void COrder_SpellCast::Execute(CUnit &unit) /* override */
 						if (!unit.RestoreOrder()) {
 							this->Finished = true;
 						}
-						return ;
+						return;
 					}
 				}
 			}
@@ -430,7 +429,7 @@ void COrder_SpellCast::Execute(CUnit &unit) /* override */
 				if (!unit.RestoreOrder()) {
 					this->Finished = true;
 				}
-				return ;
+				return;
 			}
 			break;
 

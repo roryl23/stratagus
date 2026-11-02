@@ -33,27 +33,25 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
-#include "stratagus.h"
-
 #include "action/action_research.h"
 
 #include "ai.h"
 #include "animation.h"
 #include "iolib.h"
+#include "player.h"
 #include "script.h"
 #include "sound.h"
-#include "player.h"
+#include "stratagus.h"
 #include "translate.h"
 #include "unit.h"
 #include "unitsound.h"
 #include "unittype.h"
-#include "upgrade_structs.h"
 #include "upgrade.h"
+#include "upgrade_structs.h"
 #include "video.h"
 
 /// How many resources the player gets back if canceling research
-#define CancelResearchCostsFactor  100
-
+#define CancelResearchCostsFactor 100
 
 /*----------------------------------------------------------------------------
 --  Functions
@@ -124,11 +122,12 @@ void COrder_Research::Execute(CUnit &unit) /* override */
 	const CUpgrade &upgrade = this->GetUpgrade();
 	const CUnitType &type = *unit.Type;
 
-
-	UnitShowAnimation(unit, !type.Animations->Research.empty() ? &type.Animations->Research : &type.Animations->Still);
+	UnitShowAnimation(unit,
+	                  !type.Animations->Research.empty() ? &type.Animations->Research
+	                                                     : &type.Animations->Still);
 	if (unit.Wait) {
 		unit.Wait--;
-		return ;
+		return;
 	}
 #if 0
 	if (unit.Anim.Unbreakable) {
@@ -164,7 +163,7 @@ void COrder_Research::Execute(CUnit &unit) /* override */
 		}
 		UpgradeAcquire(player, &upgrade);
 		this->Finished = true;
-		return ;
+		return;
 	}
 	unit.Wait = CYCLES_PER_SECOND / 6;
 }
@@ -172,9 +171,23 @@ void COrder_Research::Execute(CUnit &unit) /* override */
 void COrder_Research::Cancel(CUnit &unit) /* override */
 {
 	const CUpgrade &upgrade = this->GetUpgrade();
-	unit.Player->UpgradeTimers.Upgrades[upgrade.ID] = 0;
-
-	unit.Player->AddCostsFactor(upgrade.Costs, CancelResearchCostsFactor);
+	CPlayer &player = *unit.Player;
+	const int progress = AiExecutionDiagnosticsEnabled && !this->Finished
+	                          && unit.CurrentOrder() == this
+	                          && player.UpgradeTimers.Upgrades[upgrade.ID] < upgrade.Costs[TimeCost]
+	                       ? player.UpgradeTimers.Upgrades[upgrade.ID]
+	                       : 0;
+	const int goldBefore = progress > 0 ? player.GetResource(GoldCost, EStoreType::Both) : 0;
+	const int woodBefore = progress > 0 ? player.GetResource(WoodCost, EStoreType::Both) : 0;
+	player.UpgradeTimers.Upgrades[upgrade.ID] = 0;
+	player.AddCostsFactor(upgrade.Costs, CancelResearchCostsFactor);
+	if (progress > 0) {
+		const int goldRefund = player.GetResource(GoldCost, EStoreType::Both) - goldBefore;
+		const int woodRefund = player.GetResource(WoodCost, EStoreType::Both) - woodBefore;
+		if (goldRefund > 0 || woodRefund > 0) {
+			AiRecordResearchCancelled(unit, upgrade, progress, goldRefund, woodRefund);
+		}
+	}
 }
 
 //@}

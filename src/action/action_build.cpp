@@ -34,8 +34,6 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
-#include "stratagus.h"
-
 #include "action/action_build.h"
 
 #include "action/action_built.h"
@@ -46,6 +44,7 @@
 #include "pathfinder.h"
 #include "player.h"
 #include "script.h"
+#include "stratagus.h"
 #include "translate.h"
 #include "ui.h"
 #include "unit.h"
@@ -54,7 +53,8 @@
 
 extern void AiReduceMadeInBuilt(PlayerAi &pai, const CUnitType &type);
 
-enum {
+enum
+{
 	State_Start = 0,
 	State_MoveToLocationMax = 10, // Range from prev
 	State_NearOfLocation = 11, // Range to next
@@ -63,13 +63,12 @@ enum {
 	State_BuildFromOutside = 22
 };
 
-
-
 /*----------------------------------------------------------------------------
 --  Functions
 ----------------------------------------------------------------------------*/
 
-/* static */ std::unique_ptr<COrder> COrder::NewActionBuild(const CUnit &builder, const Vec2i &pos, CUnitType &building)
+/* static */ std::unique_ptr<COrder>
+COrder::NewActionBuild(const CUnit &builder, const Vec2i &pos, CUnitType &building)
 {
 	Assert(Map.Info.IsPointOnMap(pos));
 
@@ -89,7 +88,6 @@ enum {
 	order->Type = &building;
 	return order;
 }
-
 
 void COrder_Build::Save(CFile &file, const CUnit &unit) const /* override */
 {
@@ -152,7 +150,11 @@ PixelPos COrder_Build::Show(const CViewport &vp, const PixelPos &lastScreenPos) 
 
 	const int w = this->GetUnitType().BoxWidth;
 	const int h = this->GetUnitType().BoxHeight;
-	DrawSelection(ColorGray, targetPos.x - w / 2, targetPos.y - h / 2, targetPos.x + w / 2, targetPos.y + h / 2);
+	DrawSelection(ColorGray,
+	              targetPos.x - w / 2,
+	              targetPos.y - h / 2,
+	              targetPos.x + w / 2,
+	              targetPos.y + h / 2);
 	Video.FillCircleClip(ColorGreen, lastScreenPos, 2);
 	Video.DrawLineClip(ColorGreen, lastScreenPos, targetPos);
 	Video.FillCircleClip(ColorGreen, targetPos, 3);
@@ -161,7 +163,8 @@ PixelPos COrder_Build::Show(const CViewport &vp, const PixelPos &lastScreenPos) 
 
 void COrder_Build::UpdatePathFinderData(PathFinderInput &input) /* override */
 {
-	input.SetMinRange(this->Type->BoolFlag[BUILDEROUTSIDE_INDEX].value && input.GetUnit()->CanMove() ? 1 : 0);
+	input.SetMinRange(
+		this->Type->BoolFlag[BUILDEROUTSIDE_INDEX].value && input.GetUnit()->CanMove() ? 1 : 0);
 	input.SetMaxRange(this->Range);
 
 	const Vec2i tileSize(this->Type->TileWidth, this->Type->TileHeight);
@@ -183,8 +186,6 @@ void COrder_Build::AiUnitKilled(CUnit &unit)
 	}
 }
 
-
-
 /**
 **  Move to build location
 **
@@ -198,7 +199,8 @@ bool COrder_Build::MoveToLocation(CUnit &unit)
 		this->State = 1;
 	}
 	switch (DoActionMove(unit)) { // reached end-point?
-		case PF_UNREACHABLE: {
+		case PF_UNREACHABLE:
+		{
 			// Some tries to reach the goal
 			if (this->State++ < 10) {
 				// To keep the load low, retry each 1/4 second.
@@ -207,15 +209,18 @@ bool COrder_Build::MoveToLocation(CUnit &unit)
 				return false;
 			}
 
-			unit.Player->Notify(ColorYellow, unit.tilePos, "%s", _("You cannot reach building place"));
+			if (AiExecutionDiagnosticsEnabled) {
+				AiRecordBuildFailure(
+					unit, this->GetUnitType(), this->goalPos.x, this->goalPos.y, "unreachable");
+			}
+			unit.Player->Notify(
+				ColorYellow, unit.tilePos, "%s", _("You cannot reach building place"));
 			if (unit.Player->AiEnabled) {
 				AiCanNotReach(unit, this->GetUnitType());
 			}
 			return true;
 		}
-		case PF_REACHED:
-			this->State = State_NearOfLocation;
-			return false;
+		case PF_REACHED: this->State = State_NearOfLocation; return false;
 
 		default:
 			// Moving...
@@ -223,7 +228,7 @@ bool COrder_Build::MoveToLocation(CUnit &unit)
 	}
 }
 
-static bool CheckLimit(const CUnit &unit, const CUnitType &type)
+static bool CheckLimit(const CUnit &unit, const CUnitType &type, const Vec2i &goalPos)
 {
 	const CPlayer &player = *unit.Player;
 	bool isOk = true;
@@ -231,6 +236,9 @@ static bool CheckLimit(const CUnit &unit, const CUnitType &type)
 	// Check if enough resources for the building.
 	if (player.CheckUnitType(type)) {
 		// FIXME: Better tell what is missing?
+		if (AiExecutionDiagnosticsEnabled) {
+			AiRecordBuildFailure(unit, type, goalPos.x, goalPos.y, "resources");
+		}
 		player.Notify(
 			ColorYellow, unit.tilePos, _("Not enough resources to build %s"), type.Name.c_str());
 		isOk = false;
@@ -238,6 +246,9 @@ static bool CheckLimit(const CUnit &unit, const CUnitType &type)
 
 	// Check if hitting any limits for the building.
 	if (player.CheckLimits(type) != ECheckLimit::Ok) {
+		if (AiExecutionDiagnosticsEnabled) {
+			AiRecordBuildFailure(unit, type, goalPos.x, goalPos.y, "unit-limit");
+		}
 		player.Notify(ColorYellow, unit.tilePos, _("Can't build more units %s"), type.Name.c_str());
 		isOk = false;
 	}
@@ -272,7 +283,6 @@ CUnit *COrder_Build::CheckCanBuild(CUnit &unit)
 	return nullptr;
 }
 
-
 bool COrder_Build::StartBuilding(CUnit &unit, CUnit &ontop)
 {
 	const CUnitType &type = this->GetUnitType();
@@ -284,6 +294,9 @@ bool COrder_Build::StartBuilding(CUnit &unit, CUnit &ontop)
 	// If unable to make unit, stop, and report message
 	if (build == nullptr) {
 		// FIXME: Should we retry this?
+		if (AiExecutionDiagnosticsEnabled) {
+			AiRecordBuildFailure(unit, type, this->goalPos.x, this->goalPos.y, "allocation");
+		}
 		unit.Player->Notify(
 			ColorYellow, unit.tilePos, _("Unable to create building %s"), type.Name.c_str());
 		if (unit.Player->AiEnabled) {
@@ -314,14 +327,15 @@ bool COrder_Build::StartBuilding(CUnit &unit, CUnit &ontop)
 
 	if (type.BoolFlag[MAINFACILITY_INDEX].value && CPlayer::IsRevelationEnabled()
 	    && unit.Player->LostMainFacilityTimer != 0) {
-
 		unit.Player->LostMainFacilityTimer = 0;
 		unit.Player->SetRevealed(false);
 		for (int j = 0; j < NumPlayers; ++j) {
 			if (unit.Player->Index != j && Players[j].Type != PlayerTypes::PlayerNobody) {
-				Players[j].Notify(_("%s has rebuilt a base, and will no longer be revealed!"), unit.Player->Name.c_str());
+				Players[j].Notify(_("%s has rebuilt a base, and will no longer be revealed!"),
+				                  unit.Player->Name.c_str());
 			} else {
-				Players[j].Notify("%s", _("You have rebuilt a base, and will no longer be revealed!"));
+				Players[j].Notify("%s",
+				                  _("You have rebuilt a base, and will no longer be revealed!"));
 			}
 		}
 	}
@@ -337,6 +351,9 @@ bool COrder_Build::StartBuilding(CUnit &unit, CUnit &ontop)
 	build->Player->UnitTypesCount[type.Slot]--;
 	if (build->Active) {
 		build->Player->UnitTypesAiActiveCount[type.Slot]--;
+	}
+	if (AiExecutionDiagnosticsEnabled) {
+		AiRecordConstructionStart(unit, *build);
 	}
 
 	// We need somebody to work on it.
@@ -360,7 +377,7 @@ static void AnimateActionBuild(CUnit &unit)
 	CAnimations *animations = unit.Type->Animations;
 
 	if (animations == nullptr) {
-		return ;
+		return;
 	}
 	if (!animations->Build.empty()) {
 		UnitShowAnimation(unit, &animations->Build);
@@ -368,7 +385,6 @@ static void AnimateActionBuild(CUnit &unit)
 		UnitShowAnimation(unit, &animations->Repair);
 	}
 }
-
 
 /**
 **  Build the building
@@ -384,7 +400,8 @@ bool COrder_Build::BuildFromOutside(CUnit &unit) const
 	}
 
 	if (this->BuildingUnit->CurrentAction() == UnitAction::Built) {
-		COrder_Built &targetOrder = *static_cast<COrder_Built *>(this->BuildingUnit->CurrentOrder());
+		COrder_Built &targetOrder =
+			*static_cast<COrder_Built *>(this->BuildingUnit->CurrentOrder());
 		CUnit &goal = *const_cast<COrder_Build *>(this)->BuildingUnit;
 
 		targetOrder.ProgressHp(goal, 100);
@@ -417,15 +434,15 @@ void COrder_Build::Execute(CUnit &unit) /* override */
 	if (this->State <= State_MoveToLocationMax) {
 		if (this->MoveToLocation(unit)) {
 			this->Finished = true;
-			return ;
+			return;
 		}
 	}
 	const CUnitType &type = this->GetUnitType();
 
 	if (State_NearOfLocation <= this->State && this->State < State_StartBuilding_Failed) {
-		if (CheckLimit(unit, type) == false) {
+		if (CheckLimit(unit, type, this->goalPos) == false) {
 			this->Finished = true;
-			return ;
+			return;
 		}
 		CUnit *ontop = this->CheckCanBuild(unit);
 
@@ -434,13 +451,16 @@ void COrder_Build::Execute(CUnit &unit) /* override */
 		}
 	}
 	if (this->State == State_StartBuilding_Failed) {
+		if (AiExecutionDiagnosticsEnabled) {
+			AiRecordBuildFailure(unit, type, this->goalPos.x, this->goalPos.y, "placement");
+		}
 		unit.Player->Notify(
 			ColorYellow, unit.tilePos, _("You cannot build %s here"), type.Name.c_str());
 		if (unit.Player->AiEnabled) {
 			AiCanNotBuild(unit, type);
 		}
 		this->Finished = true;
-		return ;
+		return;
 	}
 	if (this->State == State_BuildFromOutside) {
 		if (this->BuildFromOutside(unit)) {
@@ -451,8 +471,10 @@ void COrder_Build::Execute(CUnit &unit) /* override */
 
 void COrder_Build::Cancel(CUnit &unit) /* override */
 {
-	if (this->State == State_BuildFromOutside && this->BuildingUnit != nullptr && this->BuildingUnit->CurrentAction() == UnitAction::Built) {
-		COrder_Built &targetOrder = *static_cast<COrder_Built *>(this->BuildingUnit->CurrentOrder());
+	if (this->State == State_BuildFromOutside && this->BuildingUnit != nullptr
+	    && this->BuildingUnit->CurrentAction() == UnitAction::Built) {
+		COrder_Built &targetOrder =
+			*static_cast<COrder_Built *>(this->BuildingUnit->CurrentOrder());
 		targetOrder.Cancel(*this->BuildingUnit);
 	}
 }

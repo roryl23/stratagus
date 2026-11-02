@@ -41,6 +41,7 @@ class CFile;
 class CUnit;
 class CUnitType;
 class CUpgrade;
+class SpellType;
 
 /*----------------------------------------------------------------------------
 --  Variables
@@ -53,6 +54,23 @@ extern int AiSleepCycles; /// Ai sleeps # cycles
 ----------------------------------------------------------------------------*/
 /// True only for players whose orders are controlled by the War1gus AI script.
 extern bool IsWar1gusAi(const CPlayer &player);
+/// Explicitly opt-in curriculum execution evidence; disabled during ordinary gameplay.
+extern bool AiExecutionDiagnosticsEnabled;
+extern void AiResetExecutionDiagnostics();
+extern void AiRecordDamage(const CUnit *attacker, const CUnit &target, int amount);
+extern void AiRecordSpell(
+	const CUnit &caster, const SpellType &spell, const CUnit *target, int x, int y, bool automatic);
+extern void AiRecordSpawn(const CUnit *actor, const CUnit &unit);
+extern void AiRecordConstructionStart(const CUnit &builder, const CUnit &building);
+extern void AiRecordConstructionCancelled(const CUnit &building, int goldRefund, int woodRefund);
+extern void AiRecordTrainingCancelled(
+	const CUnit &trainer, const CUnitType &type, int progress, int goldRefund, int woodRefund);
+extern void AiRecordResearchCancelled(
+	const CUnit &researcher, const CUpgrade &upgrade, int progress, int goldRefund, int woodRefund);
+/// Opt-in evidence for a build order that ended without a foundation.
+extern void AiRecordBuildFailure(
+	const CUnit &builder, const CUnitType &building, int x, int y, const char *reason);
+extern void AiRecordDeposit(const CUnit &worker, int resource, int amount);
 
 extern void AiEachCycle(CPlayer &player); /// Called each game cycle
 extern void AiEachSecond(CPlayer &player); /// Called each second

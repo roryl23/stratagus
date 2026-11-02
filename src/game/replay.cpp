@@ -264,9 +264,10 @@ static constexpr const char *AiVerbNames[] = {"stop",
                                               "cancel-build",
                                               "cancel-research",
                                               "cancel-upgrade-to",
-                                              "cancel-training"};
+                                              "cancel-training",
+                                              "unit-mode"};
 static_assert(sizeof(AiVerbNames) / sizeof(*AiVerbNames)
-              == static_cast<size_t>(AiCommandVerb::CancelTraining) + 1);
+              == static_cast<size_t>(AiCommandVerb::UnitMode) + 1);
 
 static void PrintLogCommand(const LogEntry &log, CFile &file)
 {

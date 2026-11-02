@@ -50,6 +50,7 @@
 #include "unit_manager.h"
 #include "unittype.h"
 #include "upgrade.h"
+#include "upgrade_structs.h"
 
 #include <algorithm>
 #include <array>
@@ -57,6 +58,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <limits>
@@ -1888,6 +1890,245 @@ static int CclDefineAiPlayer(lua_State *l)
 	return 0;
 }
 
+namespace
+{
+enum class AiExecutionEventKind
+{
+	Damage,
+	Spell,
+	Spawn,
+	ConstructionStart,
+	Deposit,
+	BuildFailure,
+	ConstructionCancelled,
+	TrainingCancelled,
+	ResearchCancelled
+};
+
+struct AiExecutionEvent
+{
+	AiExecutionEventKind kind;
+	unsigned long cycle;
+	int actor = -1;
+	int target = -1;
+	int amount = 0;
+	int x = -1;
+	int y = -1;
+	bool automatic = false;
+	int unit = -1;
+	int owner = -1;
+	int player = -1;
+	int progress = 0;
+	int refundGold = 0;
+	int refundWood = 0;
+	std::string ident;
+	std::string reason;
+	int blockedX = -1;
+	int blockedY = -1;
+	int blockedMask = 0;
+	int blockingUnit = -1;
+};
+
+constexpr size_t AiExecutionEventLimit = 4096;
+std::vector<AiExecutionEvent> AiExecutionEvents;
+size_t AiExecutionEventsDropped = 0;
+
+AiExecutionEvent *AiNextExecutionEvent(AiExecutionEventKind kind)
+{
+	if (AiExecutionEvents.size() == AiExecutionEventLimit) {
+		++AiExecutionEventsDropped;
+		return nullptr;
+	}
+	AiExecutionEvents.emplace_back(AiExecutionEvent{kind, GameCycle});
+	return &AiExecutionEvents.back();
+}
+} // namespace
+
+bool AiExecutionDiagnosticsEnabled = false;
+
+void AiResetExecutionDiagnostics()
+{
+	AiExecutionDiagnosticsEnabled = false;
+	AiExecutionEvents.clear();
+	AiExecutionEventsDropped = 0;
+}
+
+void AiRecordDamage(const CUnit *attacker, const CUnit &target, int amount)
+{
+	if (AiExecutionDiagnosticsEnabled && amount > 0) {
+		if (AiExecutionEvent *event = AiNextExecutionEvent(AiExecutionEventKind::Damage)) {
+			event->actor = attacker ? UnitNumber(*attacker) : -1;
+			event->target = UnitNumber(target);
+			event->amount = amount;
+			event->x = target.tilePos.x;
+			event->y = target.tilePos.y;
+		}
+	}
+}
+
+void AiRecordSpell(
+	const CUnit &caster, const SpellType &spell, const CUnit *target, int x, int y, bool automatic)
+{
+	if (AiExecutionDiagnosticsEnabled) {
+		if (AiExecutionEvent *event = AiNextExecutionEvent(AiExecutionEventKind::Spell)) {
+			event->actor = UnitNumber(caster);
+			event->target = target ? UnitNumber(*target) : -1;
+			event->ident = spell.Ident;
+			event->x = x;
+			event->y = y;
+			event->automatic = automatic;
+		}
+	}
+}
+
+void AiRecordSpawn(const CUnit *actor, const CUnit &unit)
+{
+	if (AiExecutionDiagnosticsEnabled) {
+		if (AiExecutionEvent *event = AiNextExecutionEvent(AiExecutionEventKind::Spawn)) {
+			event->actor = actor ? UnitNumber(*actor) : -1;
+			event->unit = UnitNumber(unit);
+			event->ident = unit.Type->Ident;
+			event->owner = unit.Player->Index;
+			event->x = unit.tilePos.x;
+			event->y = unit.tilePos.y;
+		}
+	}
+}
+
+void AiRecordConstructionStart(const CUnit &builder, const CUnit &building)
+{
+	if (AiExecutionDiagnosticsEnabled) {
+		if (AiExecutionEvent *event =
+		        AiNextExecutionEvent(AiExecutionEventKind::ConstructionStart)) {
+			event->actor = UnitNumber(builder);
+			event->unit = UnitNumber(building);
+			event->ident = building.Type->Ident;
+			event->owner = building.Player->Index;
+			event->x = building.tilePos.x;
+			event->y = building.tilePos.y;
+		}
+	}
+}
+
+void AiRecordConstructionCancelled(const CUnit &building, int goldRefund, int woodRefund)
+{
+	if (AiExecutionDiagnosticsEnabled) {
+		if (AiExecutionEvent *event =
+		        AiNextExecutionEvent(AiExecutionEventKind::ConstructionCancelled)) {
+			event->actor = UnitNumber(building);
+			event->unit = UnitNumber(building);
+			event->ident = building.Type->Ident;
+			event->owner = building.Player->Index;
+			event->x = building.tilePos.x;
+			event->y = building.tilePos.y;
+			event->refundGold = goldRefund;
+			event->refundWood = woodRefund;
+		}
+	}
+}
+
+void AiRecordTrainingCancelled(
+	const CUnit &trainer, const CUnitType &type, int progress, int goldRefund, int woodRefund)
+{
+	if (AiExecutionDiagnosticsEnabled) {
+		if (AiExecutionEvent *event =
+		        AiNextExecutionEvent(AiExecutionEventKind::TrainingCancelled)) {
+			event->actor = UnitNumber(trainer);
+			event->owner = trainer.Player->Index;
+			event->ident = type.Ident;
+			event->progress = progress;
+			event->refundGold = goldRefund;
+			event->refundWood = woodRefund;
+		}
+	}
+}
+
+void AiRecordResearchCancelled(
+	const CUnit &researcher, const CUpgrade &upgrade, int progress, int goldRefund, int woodRefund)
+{
+	if (AiExecutionDiagnosticsEnabled) {
+		if (AiExecutionEvent *event =
+		        AiNextExecutionEvent(AiExecutionEventKind::ResearchCancelled)) {
+			event->actor = UnitNumber(researcher);
+			event->owner = researcher.Player->Index;
+			event->ident = upgrade.Ident;
+			event->progress = progress;
+			event->refundGold = goldRefund;
+			event->refundWood = woodRefund;
+		}
+	}
+}
+
+void AiRecordBuildFailure(
+	const CUnit &builder, const CUnitType &building, int x, int y, const char *reason)
+{
+	if (!AiExecutionDiagnosticsEnabled) {
+		return;
+	}
+	AiExecutionEvent *event = AiNextExecutionEvent(AiExecutionEventKind::BuildFailure);
+	if (event == nullptr) {
+		return;
+	}
+	event->actor = UnitNumber(builder);
+	event->ident = building.Ident;
+	event->owner = builder.Player->Index;
+	event->x = x;
+	event->y = y;
+	event->reason = reason;
+	if (event->reason != "placement") {
+		return;
+	}
+	const Vec2i pos(x, y);
+	if (!CanBuildHere(&builder, building, pos).has_value()) {
+		event->reason = "building-rule";
+		if (!building.AiBuildingRules.empty()
+		    && ranges::none_of(building.AiBuildingRules, [&](const auto &rule) {
+				   CUnit *ontop = nullptr;
+				   return rule->Check(&builder, building, pos, ontop);
+			   })) {
+			event->reason = "ai-building-rule";
+		}
+		return;
+	}
+	UnmarkUnitFieldFlags(builder);
+	for (int dy = 0; dy < building.TileHeight && event->blockedX < 0; ++dy) {
+		for (int dx = 0; dx < building.TileWidth; ++dx) {
+			const CMapField &field = *Map.Field(Vec2i(x + dx, y + dy));
+			const int mask = field.getFlags() & building.MovementMask;
+			if (mask == 0) {
+				continue;
+			}
+			event->reason = "footprint-mask";
+			event->blockedX = x + dx;
+			event->blockedY = y + dy;
+			event->blockedMask = mask;
+			for (const CUnit *occupant : field.UnitCache) {
+				if (occupant != &builder) {
+					event->blockingUnit = UnitNumber(*occupant);
+					break;
+				}
+			}
+			break;
+		}
+	}
+	MarkUnitFieldFlags(builder);
+	if (event->blockedX < 0) {
+		event->reason = "placement-changed-after-check";
+	}
+}
+
+void AiRecordDeposit(const CUnit &worker, int resource, int amount)
+{
+	if (AiExecutionDiagnosticsEnabled && amount > 0) {
+		if (AiExecutionEvent *event = AiNextExecutionEvent(AiExecutionEventKind::Deposit)) {
+			event->actor = UnitNumber(worker);
+			event->player = worker.Player->Index;
+			event->ident = DefaultResourceNames[resource];
+			event->amount = amount;
+		}
+	}
+}
+
 static CUnit *AiCommandUnit(const int slot)
 {
 	if (slot < 0 || static_cast<unsigned int>(slot) >= UnitManager->GetUsedSlotCount()) {
@@ -1920,6 +2161,159 @@ static int AiCommandResult(lua_State *l, const bool accepted)
 {
 	lua_pushboolean(l, accepted);
 	return 1;
+}
+
+static int CclAiSetExecutionDiagnostics(lua_State *l)
+{
+	if (lua_gettop(l) != 1 || !lua_isboolean(l, 1)) {
+		LuaError(l, "AiSetExecutionDiagnostics expects a boolean");
+	}
+	const bool enabled = lua_toboolean(l, 1);
+	if (enabled) {
+		const char *flag = std::getenv("WAR1GUS_AI_EXECUTION_DIAGNOSTICS");
+		if (!flag || std::strcmp(flag, "1") != 0) {
+			return AiCommandResult(l, false);
+		}
+		AiExecutionDiagnosticsEnabled = true;
+	} else {
+		AiResetExecutionDiagnostics();
+	}
+	return AiCommandResult(l, true);
+}
+
+static int CclAiDrainExecutionDiagnostics(lua_State *l)
+{
+	if (lua_gettop(l) != 0) {
+		LuaError(l, "AiDrainExecutionDiagnostics expects no arguments");
+	}
+	lua_createtable(l, static_cast<int>(AiExecutionEvents.size()), 0);
+	int index = 1;
+	for (const AiExecutionEvent &event : AiExecutionEvents) {
+		lua_createtable(l, 0, 9);
+		lua_pushinteger(l, event.cycle);
+		lua_setfield(l, -2, "cycle");
+		lua_pushinteger(l, event.actor);
+		lua_setfield(l, -2, "actor");
+		switch (event.kind) {
+			case AiExecutionEventKind::Damage:
+				lua_pushliteral(l, "damage");
+				lua_setfield(l, -2, "kind");
+				lua_pushinteger(l, event.target);
+				lua_setfield(l, -2, "target");
+				lua_pushinteger(l, event.amount);
+				lua_setfield(l, -2, "amount");
+				lua_pushinteger(l, event.x);
+				lua_setfield(l, -2, "x");
+				lua_pushinteger(l, event.y);
+				lua_setfield(l, -2, "y");
+				break;
+			case AiExecutionEventKind::Spell:
+				lua_pushliteral(l, "spell");
+				lua_setfield(l, -2, "kind");
+				lua_pushlstring(l, event.ident.data(), event.ident.size());
+				lua_setfield(l, -2, "spell");
+				lua_pushinteger(l, event.target);
+				lua_setfield(l, -2, "target");
+				lua_pushinteger(l, event.x);
+				lua_setfield(l, -2, "x");
+				lua_pushinteger(l, event.y);
+				lua_setfield(l, -2, "y");
+				lua_pushboolean(l, event.automatic);
+				lua_setfield(l, -2, "automatic");
+				break;
+			case AiExecutionEventKind::ConstructionStart:
+			case AiExecutionEventKind::Spawn:
+				lua_pushstring(
+					l, event.kind == AiExecutionEventKind::Spawn ? "spawn" : "construction-start");
+				lua_setfield(l, -2, "kind");
+				lua_pushinteger(l, event.unit);
+				lua_setfield(l, -2, "unit");
+				lua_pushlstring(l, event.ident.data(), event.ident.size());
+				lua_setfield(l, -2, "ident");
+				lua_pushinteger(l, event.owner);
+				lua_setfield(l, -2, "owner");
+				lua_pushinteger(l, event.x);
+				lua_setfield(l, -2, "x");
+				lua_pushinteger(l, event.y);
+				lua_setfield(l, -2, "y");
+				break;
+			case AiExecutionEventKind::ConstructionCancelled:
+				lua_pushliteral(l, "construction-cancelled");
+				lua_setfield(l, -2, "kind");
+				lua_pushinteger(l, event.unit);
+				lua_setfield(l, -2, "unit");
+				lua_pushlstring(l, event.ident.data(), event.ident.size());
+				lua_setfield(l, -2, "ident");
+				lua_pushinteger(l, event.owner);
+				lua_setfield(l, -2, "owner");
+				lua_pushinteger(l, event.x);
+				lua_setfield(l, -2, "x");
+				lua_pushinteger(l, event.y);
+				lua_setfield(l, -2, "y");
+				lua_pushinteger(l, event.refundGold);
+				lua_setfield(l, -2, "refund_gold");
+				lua_pushinteger(l, event.refundWood);
+				lua_setfield(l, -2, "refund_wood");
+				break;
+			case AiExecutionEventKind::TrainingCancelled:
+			case AiExecutionEventKind::ResearchCancelled:
+				lua_pushstring(l,
+				               event.kind == AiExecutionEventKind::TrainingCancelled
+				                   ? "training-cancelled"
+				                   : "research-cancelled");
+				lua_setfield(l, -2, "kind");
+				lua_pushlstring(l, event.ident.data(), event.ident.size());
+				lua_setfield(l, -2, "ident");
+				lua_pushinteger(l, event.owner);
+				lua_setfield(l, -2, "owner");
+				lua_pushinteger(l, event.progress);
+				lua_setfield(l, -2, "progress");
+				lua_pushinteger(l, event.refundGold);
+				lua_setfield(l, -2, "refund_gold");
+				lua_pushinteger(l, event.refundWood);
+				lua_setfield(l, -2, "refund_wood");
+				break;
+			case AiExecutionEventKind::BuildFailure:
+				lua_pushliteral(l, "build-failure");
+				lua_setfield(l, -2, "kind");
+				lua_pushlstring(l, event.ident.data(), event.ident.size());
+				lua_setfield(l, -2, "ident");
+				lua_pushinteger(l, event.owner);
+				lua_setfield(l, -2, "owner");
+				lua_pushinteger(l, event.x);
+				lua_setfield(l, -2, "x");
+				lua_pushinteger(l, event.y);
+				lua_setfield(l, -2, "y");
+				lua_pushlstring(l, event.reason.data(), event.reason.size());
+				lua_setfield(l, -2, "reason");
+				if (event.blockedX >= 0) {
+					lua_pushinteger(l, event.blockedX);
+					lua_setfield(l, -2, "blocked_x");
+					lua_pushinteger(l, event.blockedY);
+					lua_setfield(l, -2, "blocked_y");
+					lua_pushinteger(l, event.blockedMask);
+					lua_setfield(l, -2, "blocked_mask");
+					lua_pushinteger(l, event.blockingUnit);
+					lua_setfield(l, -2, "blocking_unit");
+				}
+				break;
+			case AiExecutionEventKind::Deposit:
+				lua_pushliteral(l, "deposit");
+				lua_setfield(l, -2, "kind");
+				lua_pushinteger(l, event.player);
+				lua_setfield(l, -2, "player");
+				lua_pushlstring(l, event.ident.data(), event.ident.size());
+				lua_setfield(l, -2, "resource");
+				lua_pushinteger(l, event.amount);
+				lua_setfield(l, -2, "amount");
+				break;
+		}
+		lua_rawseti(l, -2, index++);
+	}
+	lua_pushinteger(l, AiExecutionEventsDropped);
+	AiExecutionEvents.clear();
+	AiExecutionEventsDropped = 0;
+	return 2;
 }
 static int AiCommandInteger(lua_State *l, const int index, const char *description)
 {
@@ -2060,6 +2454,22 @@ static int CclAiUnitOnMap(lua_State *l)
 	return AiCommandResult(l, AiCommandUnit(static_cast<int>(value)) != nullptr);
 }
 
+static int CclAiRegisterUnitMode(lua_State *l)
+{
+	if (lua_gettop(l) != 2 || !lua_isstring(l, 1) || !lua_isstring(l, 2)) {
+		LuaError(l, "AiRegisterUnitMode expects source and target unit type identifiers");
+	}
+	CUnitType *source = AiCommandUnitType(LuaToString(l, 1));
+	CUnitType *target = AiCommandUnitType(LuaToString(l, 2));
+	if (!source || !target || source == target || source->Slot < 0 || target->Slot < 0
+	    || source->Slot > std::numeric_limits<uint16_t>::max()
+	    || target->Slot > std::numeric_limits<uint16_t>::max()) {
+		LuaError(l, "AiRegisterUnitMode requires two distinct, defined unit types");
+	}
+	AiRegisterUnitMode(static_cast<uint16_t>(source->Slot), static_cast<uint16_t>(target->Slot));
+	return 0;
+}
+
 static int CclAiActionCatalog(lua_State *l)
 {
 	if (lua_gettop(l) != 1) {
@@ -2134,6 +2544,17 @@ static int CclAiActionCatalog(lua_State *l)
 			                 : spell.Target == ETarget::Position ? "cast-position"
 			                                                     : "cast-self";
 			entries.emplace_back(actor->Ident, verb, spell.Ident);
+			if ((Players[playerIndex].AiEnabled && spell.AICast) || spell.AutoCast) {
+				entries.emplace_back(actor->Ident, "cast-auto", spell.Ident);
+			}
+		}
+	}
+	for (const auto &[source, target] : AiRegisteredUnitModes()) {
+		if (source < unitTypes.size() && target < unitTypes.size() && unitTypes[source]
+		    && unitTypes[target]
+		    && std::binary_search(actors.begin(), actors.end(), unitTypes[source], actorOrder)
+		    && AiUnitModeAvailable(*unitTypes[source], *unitTypes[target])) {
+			entries.emplace_back(unitTypes[source]->Ident, "unit-mode", unitTypes[target]->Ident);
 		}
 	}
 	std::sort(entries.begin(), entries.end());
@@ -2324,6 +2745,16 @@ static bool AiBatchParsePrimitive(lua_State *l,
 		if (valid) {
 			primitive.target = static_cast<uint16_t>(type->Slot);
 		}
+	} else if (verb == "unit-mode") {
+		if (!lua_isstring(l, argument)) {
+			LuaError(l, "AI batch unit-mode target must be a unit type identifier");
+		}
+		CUnitType *type = AiCommandUnitType(LuaToString(l, argument));
+		primitive.verb = AiCommandVerb::UnitMode;
+		valid = type && type->Slot >= 0 && type->Slot <= std::numeric_limits<uint16_t>::max();
+		if (valid) {
+			primitive.target = static_cast<uint16_t>(type->Slot);
+		}
 	} else {
 		LuaError(l, "unsupported AI batch verb: %s", verb.c_str());
 	}
@@ -2396,9 +2827,12 @@ constexpr auto AiProcessorResponseTimeout = std::chrono::seconds(60);
 // Sync training/evaluation can wait for PackageCompiler startup and model updates,
 // but a missing server must not stall the entire match indefinitely.
 constexpr auto AiProcessorStepTimeout = std::chrono::seconds(120);
+constexpr uint32_t AiProcessorProtocolVersion = 5;
 constexpr size_t AiProcessorHeaderWords = 22;
-constexpr size_t AiProcessorEntityWords = 14;
-constexpr size_t AiProcessorCandidateWords = 12;
+constexpr size_t AiProcessorEntityWords = 19;
+constexpr size_t AiProcessorCandidateWords = 13;
+// Lua SEMANTIC_VERBS currently assigns positive IDs 1 through 27.
+constexpr uint32_t AiProcessorOfferedVerbMaskLimit = (1u << 27) - 1;
 constexpr size_t AiProcessorMaxWords = 1'048'576;
 constexpr uint32_t AiProcessorMaxCandidates = 512;
 constexpr char AiProcessorHandleType[] = "War1gusAiProcessorConnection";
@@ -2552,7 +2986,7 @@ AiProcessorStart(AiProcessorConnection &connection, AiProcessorFrame frame, cons
 	}
 }
 
-// One non-blocking operation per invocation, including the two-byte v3 init
+// One non-blocking operation per invocation, including the two-byte v4 init
 // frame. In particular no partial response can escape into a later request.
 static AiProcessorResult AiProcessorProgress(AiProcessorConnection &connection, uint32_t &selected)
 {
@@ -2606,7 +3040,7 @@ static AiProcessorResult AiProcessorProgress(AiProcessorConnection &connection, 
 		return AiProcessorResult::Pending;
 	}
 	if (connection.phase == AiProcessorPhase::Setup) {
-		const char init[] = {'I', static_cast<char>(3)};
+		const char init[] = {'I', static_cast<char>(AiProcessorProtocolVersion)};
 		const int sent = connection.socket->SendNonBlocking(init + connection.setupOffset,
 		                                                    sizeof(init) - connection.setupOffset);
 		if (sent < 0) {
@@ -2719,8 +3153,8 @@ AiProcessorMakeFrame(lua_State *l, const AiProcessorConnection &connection, cons
 		         AiProcessorMaxWords);
 	}
 	const uint32_t stateVersion = AiProcessorStateCount(l, 3, 1, "AI processor state version");
-	if (stateVersion != 3) {
-		LuaError(l, "AI processor state version must be 3");
+	if (stateVersion != AiProcessorProtocolVersion) {
+		LuaError(l, "AI processor state version must be %u", AiProcessorProtocolVersion);
 	}
 	const uint32_t entityCount = AiProcessorStateCount(l, 3, 11, "AI processor state entity count");
 	const uint32_t stateCandidateCount =
@@ -2748,14 +3182,6 @@ AiProcessorMakeFrame(lua_State *l, const AiProcessorConnection &connection, cons
 		         wordCount,
 		         expectedWords);
 	}
-	if (prefix == 'S') {
-		const size_t firstCandidateWord =
-			AiProcessorHeaderWords + static_cast<size_t>(entityCount) * AiProcessorEntityWords + 1;
-		if (AiProcessorStateWord(l, 3, firstCandidateWord, "AI processor state candidate 1 kind")
-		    != 0) {
-			LuaError(l, "AI processor state candidate 1 must be wait");
-		}
-	}
 
 	uint32_t candidateCount = stateCandidateCount;
 	if (prefix == 'S') {
@@ -2773,8 +3199,29 @@ AiProcessorMakeFrame(lua_State *l, const AiProcessorConnection &connection, cons
 		}
 	}
 	const int32_t reward = AiProcessorReward(l);
-	for (size_t wordIndex = 1; wordIndex <= wordCount; ++wordIndex) {
+	const size_t firstCandidateWord =
+		AiProcessorHeaderWords + static_cast<size_t>(entityCount) * AiProcessorEntityWords + 1;
+	for (size_t wordIndex = 1; wordIndex < firstCandidateWord; ++wordIndex) {
 		AiProcessorStateWord(l, 3, wordIndex, "AI processor state word");
+	}
+	for (uint32_t candidate = 0; candidate < candidateCount; ++candidate) {
+		const size_t candidateWord =
+			firstCandidateWord + static_cast<size_t>(candidate) * AiProcessorCandidateWords;
+		const uint32_t kind =
+			AiProcessorStateWord(l, 3, candidateWord, "AI processor candidate kind");
+		for (size_t field = 1; field < AiProcessorCandidateWords - 1; ++field) {
+			AiProcessorStateWord(l, 3, candidateWord + field, "AI processor state word");
+		}
+		const uint32_t offeredVerbMask = AiProcessorStateWord(
+			l, 3, candidateWord + AiProcessorCandidateWords - 1, "AI processor offered verb mask");
+		if (candidate == 0 && kind != 0) {
+			LuaError(l, "AI processor state candidate 1 must be wait");
+		}
+		if ((kind == 13
+		     && (offeredVerbMask == 0 || offeredVerbMask > AiProcessorOfferedVerbMaskLimit))
+		    || (kind != 13 && offeredVerbMask != 0)) {
+			LuaError(l, "AI processor offered verb mask must be positive only for actor choices");
+		}
 	}
 
 	AiProcessorFrame frame{std::vector<char>(1 + sizeof(uint32_t) * (4 + wordCount)),
@@ -2797,7 +3244,7 @@ AiProcessorMakeFrame(lua_State *l, const AiProcessorConnection &connection, cons
 } // namespace
 /**
  * AiProcessorSetup(host, port) constructs a managed handle without waiting
- * for name resolution, connection establishment, or the v3 init exchange.
+ * for name resolution, connection establishment, or the v5 init exchange.
  */
 static int CclAiProcessorSetup(lua_State *l)
 {
@@ -3018,7 +3465,7 @@ static int CclAiProcessorStep(lua_State *l)
 
 /**
  * End(handle) is an immediate local teardown. Training End(handle,reward,state)
- * sends the terminal v3 E frame before teardown, with a bounded retry window.
+ * sends the terminal v5 E frame before teardown, with a bounded retry window.
  */
 static int CclAiProcessorEnd(lua_State *l)
 {
@@ -3106,7 +3553,10 @@ void AiCclRegister()
 	lua_register(Lua, "AiCanBuildAt", CclAiCanBuildAt);
 	lua_register(Lua, "AiCanProduceType", CclAiCanProduceType);
 	lua_register(Lua, "AiActionCatalog", CclAiActionCatalog);
+	lua_register(Lua, "AiRegisterUnitMode", CclAiRegisterUnitMode);
 	lua_register(Lua, "AiUnitOnMap", CclAiUnitOnMap);
+	lua_register(Lua, "AiSetExecutionDiagnostics", CclAiSetExecutionDiagnostics);
+	lua_register(Lua, "AiDrainExecutionDiagnostics", CclAiDrainExecutionDiagnostics);
 	luaL_newmetatable(Lua, AiProcessorHandleType);
 	lua_pushcfunction(Lua, CclAiProcessorGc);
 	lua_setfield(Lua, -2, "__gc");

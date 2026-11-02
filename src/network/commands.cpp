@@ -51,9 +51,51 @@
 #include "unittype.h"
 #include "upgrade_structs.h"
 
+#include <algorithm>
+
 /*----------------------------------------------------------------------------
 --  Functions
 ----------------------------------------------------------------------------*/
+
+namespace
+{
+std::vector<std::pair<uint16_t, uint16_t>> AiUnitModes;
+} // namespace
+
+void AiRegisterUnitMode(uint16_t source, uint16_t target)
+{
+	const auto pair = std::make_pair(source, target);
+	const auto it = std::lower_bound(AiUnitModes.begin(), AiUnitModes.end(), pair);
+	if (it == AiUnitModes.end() || *it != pair) {
+		AiUnitModes.insert(it, pair);
+	}
+}
+
+bool AiUnitModeRegistered(uint16_t source, uint16_t target)
+{
+	return std::binary_search(
+		AiUnitModes.begin(), AiUnitModes.end(), std::make_pair(source, target));
+}
+bool AiUnitModeAvailable(const CUnitType &source, const CUnitType &target)
+{
+	// Instant upgrades refund their cost on placement failure. Restrict mode
+	// changes to identical footprints so a failed order cannot duplicate funds.
+	return source.Slot >= 0 && source.Slot <= std::numeric_limits<uint16_t>::max()
+	    && target.Slot >= 0 && target.Slot <= std::numeric_limits<uint16_t>::max()
+	    && AiUnitModeRegistered(static_cast<uint16_t>(source.Slot),
+	                            static_cast<uint16_t>(target.Slot))
+	    && source.FieldFlags == target.FieldFlags && source.MovementMask == target.MovementMask
+	    && source.TileHeight == target.TileHeight && source.TileWidth == target.TileWidth;
+}
+
+const std::vector<std::pair<uint16_t, uint16_t>> &AiRegisteredUnitModes()
+{
+	return AiUnitModes;
+}
+void AiClearRegisteredUnitModes()
+{
+	AiUnitModes.clear();
+}
 
 // Unlike CPlayer::CheckLimits, this preflight must not notify or play sounds
 // merely because a stale network decision is being rejected.
@@ -236,6 +278,12 @@ static bool AiBatchValidPrimitive(const AiCommandPrimitive &command, const CPlay
 			    && (AiBatchProducer(AiHelpers.Research(), command.target, actor->Type)
 			        || AiBatchProducer(AiHelpers.SingleResearch(), command.target, actor->Type));
 		}
+		case AiCommandVerb::UnitMode:
+		{
+			const auto &types = getUnitTypes();
+			return command.target < types.size() && types[command.target]
+			    && AiUnitModeAvailable(*actor->Type, *types[command.target]);
+		}
 		case AiCommandVerb::Build: return false; // Resolved into BuildAt before publication.
 	}
 	return false;
@@ -369,6 +417,15 @@ bool ExecuteAiCommandBatch(const AiCommandBatch &batch)
 			case AiCommandVerb::Research:
 				CommandResearch(actor, *AllUpgrades[command.target], EFlushMode::On);
 				break;
+			case AiCommandVerb::UnitMode:
+			{
+				CUnitType &type = *getUnitTypes()[command.target];
+				// TransformUnit's instant upgrade charges the destination type. Refund it
+				// before the command, as the UI mode callback does for fire-at-will.
+				actor.Player->AddUnitType(type);
+				CommandUpgradeTo(actor, type, EFlushMode::On, true);
+				break;
+			}
 			case AiCommandVerb::Build: break; // Rejected by preflight.
 		}
 	}

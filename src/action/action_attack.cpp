@@ -516,13 +516,14 @@ bool COrder_Attack::AutoSelectTarget(CUnit &unit)
 		}
 		this->offeredTarget.Reset();
 	}
+	const bool validGoal = goal && goal->IsVisibleAsGoal(*unit.Player)
+	                    && CanTarget(*unit.Type, *goal->Type)
+	                    && !(unit.UnderAttack && !goal->IsAggressive());
 	const bool attackedByGoal =
 		goal && goal->CurrentOrder()->GetGoal() == &unit && InAttackRange(*goal, unit);
-	if (goal /// if goal is Valid
-	    && goal->IsVisibleAsGoal(*unit.Player) && CanTarget(*unit.Type, *goal->Type)
+	if (validGoal
 	    && (immobile ? InAttackRange(unit, *goal)
-	                 : (attackedByGoal ? true : InReactRange(unit, *goal)))
-	    && !(unit.UnderAttack && !goal->IsAggressive())) {
+	                 : (attackedByGoal ? true : InReactRange(unit, *goal)))) {
 		if (newTarget && newTarget != goal) {
 			/// Do not switch to non aggressive targets while UnderAttack counter is active
 			if (unit.UnderAttack && !newTarget->IsAggressive()) {
@@ -554,6 +555,11 @@ bool COrder_Attack::AutoSelectTarget(CUnit &unit)
 			}
 		}
 	} else {
+		// A unit attack is an explicit order, not an attack-move: keep its
+		// valid target even when it is outside automatic reaction range.
+		if (validGoal && !newTarget && !IsAutoTargeting() && goal->IsEnemy(unit)) {
+			return true;
+		}
 		if (goal) {
 			this->ClearGoal();
 		}

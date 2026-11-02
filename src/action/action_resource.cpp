@@ -1061,8 +1061,14 @@ int COrder_Resource::MoveToDepot(CUnit &unit)
 
 	// Update resource.
 	const int rindex = resinfo.FinalResource;
-	player.ChangeResource(rindex, (unit.ResourcesHeld * player.Incomes[rindex]) / 100, true);
-	player.TotalResources[rindex] += (unit.ResourcesHeld * player.Incomes[rindex]) / 100;
+	const int credited = (unit.ResourcesHeld * player.Incomes[rindex]) / 100;
+	const int before =
+		AiExecutionDiagnosticsEnabled ? player.GetResource(rindex, EStoreType::Both) : 0;
+	player.ChangeResource(rindex, credited, true);
+	player.TotalResources[rindex] += credited;
+	if (AiExecutionDiagnosticsEnabled) {
+		AiRecordDeposit(unit, rindex, player.GetResource(rindex, EStoreType::Both) - before);
+	}
 	unit.ResourcesHeld = 0;
 	unit.CurrentResource = 0;
 

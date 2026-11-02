@@ -108,8 +108,18 @@ void COrder_Train::Cancel(CUnit &unit) /* override */
 {
 	DebugPrint("Cancel training\n");
 	CPlayer &player = *unit.Player;
-
+	const bool diagnose = AiExecutionDiagnosticsEnabled && !this->Finished
+	                   && unit.CurrentOrder() == this && this->Ticks > 0;
+	const int goldBefore = diagnose ? player.GetResource(GoldCost, EStoreType::Both) : 0;
+	const int woodBefore = diagnose ? player.GetResource(WoodCost, EStoreType::Both) : 0;
 	player.AddCostsFactor(this->Type->Stats[player.Index].Costs, CancelTrainingCostsFactor);
+	if (diagnose) {
+		const int goldRefund = player.GetResource(GoldCost, EStoreType::Both) - goldBefore;
+		const int woodRefund = player.GetResource(WoodCost, EStoreType::Both) - woodBefore;
+		if (goldRefund > 0 || woodRefund > 0) {
+			AiRecordTrainingCancelled(unit, *this->Type, this->Ticks, goldRefund, woodRefund);
+		}
+	}
 }
 
 void COrder_Train::UpdateUnitVariables(CUnit &unit) const /* override */
@@ -235,6 +245,9 @@ void COrder_Train::Execute(CUnit &unit) /* override */
 	} */
 
 	DropOutOnSide(*newUnit, LookingW, &unit);
+	if (AiExecutionDiagnosticsEnabled) {
+		AiRecordSpawn(&unit, *newUnit);
+	}
 	player.Notify(ColorGreen, newUnit->tilePos, _("New %s ready"), nType.Name.c_str());
 	if (&player == ThisPlayer) {
 		PlayUnitSound(*newUnit, EUnitVoice::Ready);

@@ -33,7 +33,12 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
+#include "action/action_build.h"
+#include "action/action_research.h"
 #include "action/action_resource.h"
+#include "action/action_spellcast.h"
+#include "action/action_train.h"
+#include "action/action_upgradeto.h"
 #include "actions.h"
 #include "animation.h"
 #include "commands.h"
@@ -1356,8 +1361,50 @@ static int CclGetUnitVariable(lua_State *l)
 				? static_cast<const COrder_Resource &>(*unit->CurrentOrder()).GetResourcePhase()
 				: 0);
 		return 1;
+	} else if (value == "CurrentOrderResource") {
+		const COrder *order = unit->CurrentPendingOrder();
+		lua_pushinteger(l,
+		                order != nullptr && order->Action == UnitAction::Resource
+		                    ? static_cast<const COrder_Resource &>(*order).GetCurrentResource()
+		                    : 0);
+		return 1;
+	} else if (value == "CurrentOrderArgument") {
+		const COrder *order = unit->CurrentPendingOrder();
+		const std::string *ident = nullptr;
+		if (order != nullptr) {
+			switch (order->Action) {
+				case UnitAction::Build:
+					ident = &static_cast<const COrder_Build &>(*order).GetUnitType().Ident;
+					break;
+				case UnitAction::Train:
+					ident = &static_cast<const COrder_Train &>(*order).GetUnitType().Ident;
+					break;
+				case UnitAction::UpgradeTo:
+					ident = &static_cast<const COrder_UpgradeTo &>(*order).GetUnitType().Ident;
+					break;
+				case UnitAction::Research:
+					ident = &static_cast<const COrder_Research &>(*order).GetUpgrade().Ident;
+					break;
+				case UnitAction::SpellCast:
+					ident = &static_cast<const COrder_SpellCast &>(*order).GetSpell().Ident;
+					break;
+				default: break;
+			}
+		}
+		lua_pushstring(l, ident != nullptr ? ident->c_str() : "");
+		return 1;
+	} else if (value == "CurrentOrderGoal") {
+		const COrder *order = unit->CurrentPendingOrder();
+		lua_pushinteger(l,
+		                order != nullptr && order->HasGoal() ? UnitNumber(*order->GetGoal()) : -1);
+		return 1;
+	} else if (value == "CurrentOrderPosX" || value == "CurrentOrderPosY") {
+		const COrder *order = unit->CurrentPendingOrder();
+		const Vec2i pos = order == nullptr ? Vec2i(-1, -1) : order->GetGoalPos();
+		lua_pushinteger(l, value == "CurrentOrderPosX" ? pos.x : pos.y);
+		return 1;
 	} else if (value == "Gathering") {
-		lua_pushboolean(l, unit->CurrentAction() == UnitAction::Resource);
+		lua_pushboolean(l, !unit->Orders.empty() && unit->CurrentAction() == UnitAction::Resource);
 		return 1;
 	} else if (value == "PixelPos") {
 		PixelPos pos = unit->GetMapPixelPosCenter();

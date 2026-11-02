@@ -33,14 +33,13 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
-#include "stratagus.h"
-
 #include "animation/animation_spawnunit.h"
 
 #include "../ai/ai_local.h"
-
+#include "ai.h"
 #include "commands.h"
 #include "map.h"
+#include "stratagus.h"
 #include "unit.h"
 
 #include <sstream>
@@ -103,6 +102,9 @@ void CAnimation_SpawnUnit::Action(CUnit &unit, int & /*move*/, int /*scale*/) co
 		if (target != nullptr) {
 			target->tilePos = resPos;
 			target->Place(resPos);
+			if (AiExecutionDiagnosticsEnabled) {
+				AiRecordSpawn(&unit, *target);
+			}
 			if (flags & SU_Summoned) {
 				target->Summoned = GameCycle + 1;
 			}

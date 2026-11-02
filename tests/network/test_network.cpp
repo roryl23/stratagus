@@ -150,9 +150,10 @@ TEST_CASE("Mixed AI batch and human command survive a packet round trip")
 	packet.Header.Type[1] = MessageCommandMove;
 	// Player, sequence, count, then verb/actor/x/y/target for each primitive.
 	packet.Command[0] = {
-		2, 0, 0, 0, 7, 2, static_cast<unsigned char>(AiCommandVerb::Move),     0, 4,
+		2, 0, 0, 0, 7, 3, static_cast<unsigned char>(AiCommandVerb::Move),     0, 4,
 		0, 8, 0, 9, 0, 0, static_cast<unsigned char>(AiCommandVerb::CastAuto), 0, 5,
-		0, 0, 0, 0, 0, 3};
+		0, 0, 0, 0, 0, 3, static_cast<unsigned char>(AiCommandVerb::UnitMode), 0, 6,
+		0, 0, 0, 0, 0, 12};
 	CNetworkCommand move;
 	move.Unit = 12;
 	move.X = 14;

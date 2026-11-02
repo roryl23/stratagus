@@ -48,6 +48,7 @@
 #include "translate.h"
 #include "unit.h"
 #include "unittype.h"
+#include "upgrade_structs.h"
 
 /// How many resources the player gets back if canceling building
 #define CancelBuildingCostsFactor 75
@@ -137,10 +138,20 @@ static void CancelBuilt(COrder_Built &order, CUnit *unit)
 	}
 	if (unit != nullptr) {
 		// Player gets back 75% of the original cost for a building.
-		unit->Player->AddCostsFactor(unit->Stats->Costs, CancelBuildingCostsFactor);
+		CPlayer &player = *unit->Player;
+		const bool diagnose = AiExecutionDiagnosticsEnabled;
+		const int goldBefore = diagnose ? player.GetResource(GoldCost, EStoreType::Both) : 0;
+		const int woodBefore = diagnose ? player.GetResource(WoodCost, EStoreType::Both) : 0;
+		player.AddCostsFactor(unit->Stats->Costs, CancelBuildingCostsFactor);
 		// A canceled foundation is removed, not destroyed in combat.
 		unit->Remove(nullptr);
 		UnitLost(*unit);
+		if (diagnose) {
+			AiRecordConstructionCancelled(
+				*unit,
+				player.GetResource(GoldCost, EStoreType::Both) - goldBefore,
+				player.GetResource(WoodCost, EStoreType::Both) - woodBefore);
+		}
 		UnitClearOrders(*unit);
 		unit->Release();
 	}
@@ -247,6 +258,9 @@ static void Finish(COrder_Built &order, CUnit &unit)
 	MapMarkUnitSight(unit);
 	if (!type.BoolFlag[WALL_INDEX].value) {
 		player.CompletedBuildings++;
+	}
+	if (AiExecutionDiagnosticsEnabled) {
+		AiRecordSpawn(worker, unit);
 	}
 	order.Finished = true;
 }

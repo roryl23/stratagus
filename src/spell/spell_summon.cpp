@@ -30,17 +30,15 @@
 
 //@{
 
-#include "stratagus.h"
-
-#include "action/action_defend.h"
-
 #include "spell/spell_summon.h"
 
 #include "../ai/ai_local.h"
-
+#include "action/action_defend.h"
 #include "actions.h"
+#include "ai.h"
 #include "commands.h"
 #include "script.h"
+#include "stratagus.h"
 #include "unit.h"
 #include "unit_find.h"
 
@@ -95,7 +93,7 @@ int Spell_Summon::Cast(CUnit &caster,
 		const Vec2i minPos = pos - offset;
 		const Vec2i maxPos = pos + offset;
 
-		CUnit *unit = FindUnit_If(minPos, maxPos, [](const CUnit* unit) {
+		CUnit *unit = FindUnit_If(minPos, maxPos, [](const CUnit *unit) {
 			return unit->CurrentAction() == UnitAction::Die && !unit->Type->Building;
 		});
 		cansummon = false;
@@ -130,6 +128,9 @@ int Spell_Summon::Cast(CUnit &caster,
 			//
 			if (ttl) {
 				target->TTL = GameCycle + ttl;
+			}
+			if (AiExecutionDiagnosticsEnabled) {
+				AiRecordSpawn(&caster, *target);
 			}
 
 			// Insert summoned unit to AI force so it will help them in battle
