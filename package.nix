@@ -9,7 +9,6 @@
   SDL2_mixer,
   bzip2,
   freepats,
-  libmng,
   libogg,
   libpng,
   libtheora,
@@ -56,7 +55,6 @@ stdenv.mkDerivation {
     SDL2_image
     SDL2_mixer
     bzip2
-    libmng
     libogg
     libpng
     libtheora

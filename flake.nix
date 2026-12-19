@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     third-party = {
-      url = "github:roryl23/dependencies/21d836a5a01cd9165c745612d33b951de85c8889";
+      url = "github:Wargus/dependencies/f6d8876065510eeb713033e253e942d6785b8577";
       flake = false;
     };
   };

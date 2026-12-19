@@ -25,17 +25,17 @@
     "third-party": {
       "flake": false,
       "locked": {
-        "lastModified": 1789926284,
-        "narHash": "sha256-AdEpSsKmoHvqHLJ8UO7e4cGEFZkW18jeGCGxNi+R+KA=",
-        "owner": "roryl23",
+        "lastModified": 1794478918,
+        "narHash": "sha256-AZ04MJnBHxJ02rKrAsoS2GSzK32C5rzOIDHcXi/YqPU=",
+        "owner": "Wargus",
         "repo": "dependencies",
-        "rev": "21d836a5a01cd9165c745612d33b951de85c8889",
+        "rev": "f6d8876065510eeb713033e253e942d6785b8577",
         "type": "github"
       },
       "original": {
-        "owner": "roryl23",
+        "owner": "Wargus",
         "repo": "dependencies",
-        "rev": "21d836a5a01cd9165c745612d33b951de85c8889",
+        "rev": "f6d8876065510eeb713033e253e942d6785b8577",
         "type": "github"
       }
     }

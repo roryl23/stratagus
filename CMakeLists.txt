@@ -333,7 +333,7 @@ set(video_SRCS
 	src/video/font.cpp
 	src/video/graphic.cpp
 	src/video/linedraw.cpp
-	src/video/mng.cpp
+	src/video/animation.cpp
 	src/video/movie.cpp
 	src/video/png.cpp
 	src/video/sdl.cpp
@@ -649,7 +649,15 @@ if(NOT HAS_17_FS) # Tr
 endif()
 
 if(BUILD_VENDORED_LUA)
+	# The War1gus AI launcher uses io.popen. Enable POSIX only for bundled Lua;
+	# luaconf.h supplies LUA_USE_MKSTEMP as part of LUA_USE_POSIX.
+	if(UNIX)
+		list(APPEND STRATAGUS_EXTERNAL_CMAKE_ARGS "-DCMAKE_C_FLAGS:STRING=${CMAKE_C_FLAGS} -ULUA_USE_MKSTEMP -DLUA_USE_POSIX")
+	endif()
 	vendored_lua()
+	if(UNIX)
+		list(POP_BACK STRATAGUS_EXTERNAL_CMAKE_ARGS)
+	endif()
 	if(CMAKE_CROSSCOMPILING AND STRATAGUS_HOST_TOLUAPP)
 		set(TOLUA++_APP "${STRATAGUS_HOST_TOLUAPP}")
 	endif()
@@ -662,14 +670,12 @@ if(BUILD_VENDORED_MEDIA_LIBS)
 	vendored_zlib()
 	vendored_png()
 	vendored_bzip2()
-	vendored_mng()
 	vendored_oggvorbis()
 	vendored_theora()
 else()
 	find_package(PNG REQUIRED)
 	find_package(ZLIB REQUIRED)
 	find_package(BZip2)
-	find_package(MNG)
 	find_package(OggVorbis)
 	find_package(Theora)
 endif()
@@ -680,7 +686,17 @@ if (BUILD_VENDORED_SDL)
 	vendored_sdl_image()
 
 	if(DOWNLOAD_FREEPATS)
-		vendored_freepats()
+		# Pin the patch set and put it beside the engine in both single- and
+		# multi-configuration builds, without requiring a dependency fork.
+		include(ExternalProject)
+		ExternalProject_Add(freepats
+			SOURCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/freepats-source"
+			URL "https://github.com/feross/freepats/archive/79cd6f0076ff6c9bbc692bf29b6a4574fe4cc725.tar.gz"
+			URL_HASH "SHA256=7adf747ab6c01182122ace115e7e01bbb6adba9fe57726bb2d0b414bc7facb09"
+			DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+			CONFIGURE_COMMAND ""
+			BUILD_COMMAND ${CMAKE_COMMAND} -E copy_directory <SOURCE_DIR> "$<TARGET_FILE_DIR:stratagus>/freepats"
+			INSTALL_COMMAND "")
 		add_dependencies(SDL2_mixer freepats)
 	endif()
 else()
@@ -690,10 +706,6 @@ else()
 endif()
 
 find_package(OpenMP)
-
-if(WIN32)
-	find_package(MakeNSIS)
-endif()
 
 if(ENABLE_DOC)
 find_package(Doxygen
@@ -728,7 +740,6 @@ endif()
 
 if(WIN32)
 	option(ENABLE_STDIO_REDIRECT "Redirect Stratagus console output to files on Windows" ON)
-	option(ENABLE_NSIS "Create Stratagus Window NSIS Installer" OFF)
 endif()
 
 option(ENABLE_TOUCHSCREEN "Use touchscreen input" OFF)
@@ -736,7 +747,6 @@ option(ENABLE_TOUCHSCREEN "Use touchscreen input" OFF)
 option(EAGER_LOAD "Load all game data at startup, may avoid stutter during gameplay at the cost of memory" OFF)
 
 option(WITH_BZIP2 "Compile Stratagus with BZip2 compression support" ON)
-option(WITH_MNG "Compile Stratagus with MNG image library" ON)
 option(WITH_OGGVORBIS "Compile Stratagus with OGG/Vorbis sound library" ON)
 option(WITH_THEORA "Compile Stratagus with Theroa video library" ON)
 option(WITH_STACKTRACE "Compile Stratagus with StackTrace library" ON)
@@ -787,13 +797,6 @@ if(WITH_BZIP2 AND BZIP2_FOUND)
 	add_definitions(-DUSE_BZ2LIB ${BZIP2_DEFINITIONS})
 	include_directories(SYSTEM ${BZIP2_INCLUDE_DIR})
 	set(stratagus_LIBS ${stratagus_LIBS} ${BZIP2_LIBRARIES})
-endif()
-
-if(WITH_MNG AND MNG_FOUND)
-	add_definitions(-DUSE_MNG)
-	include_directories(SYSTEM ${MNG_INCLUDE_DIR})
-	add_definitions(${MNG_DEFINITIONS})
-	set(stratagus_LIBS ${stratagus_LIBS} ${MNG_LIBRARY})
 endif()
 
 if(WITH_OGGVORBIS AND OGGVORBIS_FOUND)
@@ -1073,16 +1076,7 @@ else()
 	message("Upx packer: No (Enable by param -DENABLE_UPX=ON)")
 endif()
 
-if(WIN32 AND ENABLE_NSIS AND MAKENSIS_FOUND)
-	message("NSIS Installer: Yes (Disable by param -DENABLE_NSIS=OFF)")
-elseif(NOT WIN32)
-	message("NSIS Installer: Unsupported on this platform")
-else()
-	message("NSIS Installer: No (Enable by param -DENABLE_NSIS=ON)")
-endif()
-
 log_package("Bzip2" "BZIP2")
-log_package("Mng" "MNG")
 log_package("Ogg/Vorbis" "OGGVORBIS")
 log_package("StackTrace" "STACKTRACE")
 log_package("Theora" "THEORA")
@@ -1229,7 +1223,6 @@ if(BUILD_VENDORED_MEDIA_LIBS)
 	add_dependencies(stratagus_lib zlib)
 	add_dependencies(stratagus_lib png)
 	add_dependencies(stratagus_lib bzip2)
-	add_dependencies(stratagus_lib mng)
 	add_dependencies(stratagus_lib ogg)
 	add_dependencies(stratagus_lib vorbis)
 	add_dependencies(stratagus_lib theora)
@@ -1309,23 +1302,6 @@ endmacro()
 if(ENABLE_UPX AND SELF_PACKER_FOR_EXECUTABLE)
 	self_packer(stratagus)
 	self_packer(png2stratagus)
-endif()
-
-########### next target ###############
-
-if(WIN32 AND ENABLE_NSIS AND MAKENSIS_FOUND)
-	file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/COPYING DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/src/win32/stratagus.ico DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	# ship our DLLs
-	file(GLOB WINDLLS ${CMAKE_PREFIX_PATH}/bin/*.dll)
-	file(COPY ${WINDLLS} DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	add_custom_command(OUTPUT Stratagus-${STRATAGUS_VERSION}${MAKENSIS_SUFFIX}
-		COMMAND ${MAKENSIS} ARGS ${MAKENSIS_FLAGS} -DVERSION=${STRATAGUS_VERSION} -DVIVERSION=${STRATAGUS_VERSION_FULL} ${CMAKE_CURRENT_SOURCE_DIR}/src/win32/stratagus.nsi
-		DEPENDS src/win32/stratagus.nsi stratagus COPYING
-		COMMENT "Generating Stratagus Windows NSIS Installer"
-		VERBATIM
-	)
-	add_custom_target(nsis ALL DEPENDS Stratagus-${STRATAGUS_VERSION}${MAKENSIS_SUFFIX})
 endif()
 
 if (WIN32)

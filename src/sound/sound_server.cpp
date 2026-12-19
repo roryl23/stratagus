@@ -124,7 +124,8 @@ static void KillPlayingProcess()
 }
 
 static bool External_Play(const std::string &file) {
-	static bool useNativeMidi = (!Mix_HasMusicDecoder("TIMIDITY") || SDL_GetHintBoolean("SDL_NATIVE_MUSIC", SDL_FALSE)) && strcmp(SDL_GetHint("SDL_AUDIODRIVER"), "dummy");
+	const char *audioDriver = SDL_GetHint("SDL_AUDIODRIVER");
+	static bool useNativeMidi = (!Mix_HasMusicDecoder("TIMIDITY") || SDL_GetHintBoolean("SDL_NATIVE_MUSIC", SDL_FALSE)) && (!audioDriver || strcmp(audioDriver, "dummy"));
 	if (!useNativeMidi) {
 		return false;
 	}
@@ -391,6 +392,9 @@ Mix_Chunk *GetChannelSample(int channel)
 */
 void StopChannel(int channel)
 {
+	if (channel >= 0 && channel < MaxChannels) {
+		Channels[channel].FinishedCallback = nullptr;
+	}
 	Mix_HaltChannel(channel);
 }
 
@@ -399,6 +403,9 @@ void StopChannel(int channel)
 */
 void StopAllChannels()
 {
+	for (int i = 0; i < MaxChannels; ++i) {
+		Channels[i].FinishedCallback = nullptr;
+	}
 	Mix_HaltChannel(-1);
 }
 
