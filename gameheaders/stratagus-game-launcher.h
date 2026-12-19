@@ -473,7 +473,7 @@ static void ExtractData(char *extractor_tool,
 		return;
 	}
 
-	if (force != 2) {
+	if (force != 2 || !fs::exists(fs::path(destination) / "scripts")) {
 		fs::path contrib_dest_path(destination);
 		int i = 0;
 		int optional = 0;
@@ -784,6 +784,7 @@ int main(int argc, char *argv[])
 			       "\t--extract-no-gui - force extraction even if data is already extracted, using "
 			       "the console only for prompts\n" GAME_LAUNCHER_EXTRA_HELP "\n",
 			       argv[0]);
+			return 0;
 		}
 	}
 

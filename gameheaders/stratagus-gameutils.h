@@ -138,10 +138,16 @@ inline void copy_dir(fs::path source_folder, fs::path target_folder)
 		// make the parentdir of the target folder
 		fs::create_directories(target_folder.parent_path());
 	}
-	// now copy the new folder in its place
-	fs::copy(source_folder,
-	         target_folder,
-	         fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+	// Create writable directories even when the source is a read-only package.
+	// The extractor writes generated files alongside these assets.
+	if (fs::is_directory(source_folder)) {
+		fs::create_directories(target_folder);
+		for (const auto &entry : fs::directory_iterator(source_folder)) {
+			copy_dir(entry.path(), target_folder / entry.path().filename());
+		}
+	} else {
+		fs::copy_file(source_folder, target_folder);
+	}
 }
 
 #ifdef WIN32

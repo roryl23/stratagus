@@ -94,12 +94,10 @@ int main(int argc, char * argv[]) {
 			break;
 		}
 	}
-	if (git_rev == nullptr) {
-		needs_update = true;
-	}
-
 	if (!needs_update) {
-		needs_update = strcmp(old_rev, git_rev);
+		// Submodules and source archives have no .git/HEAD file. Preserve
+		// the generated header's timestamp on incremental builds there too.
+		needs_update = strcmp(old_rev, git_rev ? git_rev : "no-rev");
 	}
 
 	if (!needs_update) {

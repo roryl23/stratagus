@@ -32,6 +32,10 @@ obj-*
 ./tolua.cpp.rule
 build
 build_linux
+/cmake-build-*/
+/build-nix/
+/result
+/result-*
 .vscode/*
 !.vscode/tasks.json
 !.vscode/launch.json
